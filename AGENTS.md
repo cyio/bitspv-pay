@@ -6,7 +6,9 @@
 
 ```bash
 pnpm dev            # 本地
-pnpm build          # 唯一门禁（本仓没有 lint / typecheck 脚本）
+pnpm lint           # oxlint（零配置，warning 不阻断）
+pnpm check          # lint + build（组合门禁）
+pnpm build          # 构建（本仓多为 JS，暂不做 typecheck）
 pnpm ship           # 预览发布，跑完发 Telegram 通知
 pnpm ship:prod      # 生产发布 → pay.bitspv.com
 pnpm build:offline  # 单文件离线版
