@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Check, QrCode } from 'lucide-react';
+import { Copy, Check, QrCode, Settings2 } from 'lucide-react';
 import { isWeChat } from '../utils';
 import { copyText } from '../utils/clipboard';
 import {
@@ -242,27 +242,30 @@ const WalletManager = ({
         )}
       </div>
 
-      <Button
-        onClick={() => setShowManageSheet(true)}
-        variant="outline"
-        className="w-full mt-2"
-      >
-        {t('bsvPayment.manageWalletButton')}
-      </Button>
-
-      <Sheet open={showManageSheet} onOpenChange={setShowManageSheet}>
-        <SheetContent
-          animated={false}
-          side="bottom"
-          className="left-1/2 right-auto w-full max-w-md -translate-x-1/2 overflow-y-auto rounded-t-[var(--radius)] pb-[max(1.5rem,env(safe-area-inset-bottom))] max-h-[85dvh]"
+      <div className="mt-2 flex">
+        <Button
+          onClick={() => setShowManageSheet(true)}
+          variant="outline"
+          className="w-full sm:ml-auto sm:w-auto"
         >
-          <SheetHeader className="mb-4">
-            <SheetTitle>{t('bsvPayment.manageWalletButton')}</SheetTitle>
-          </SheetHeader>
-          <div className="flex flex-wrap justify-center gap-2">
+          <Settings2 className="hidden h-4 w-4 sm:block" />
+          {t('bsvPayment.manageWalletButton')}
+        </Button>
+      </div>
+
+      <Dialog open={showManageSheet} onOpenChange={setShowManageSheet}>
+        <DialogContent
+          aria-describedby={undefined}
+          className="!bottom-0 !left-0 !top-auto !w-full !max-w-none !translate-x-0 !translate-y-0 !rounded-b-none !rounded-t-[var(--radius)] !pb-[max(1.5rem,env(safe-area-inset-bottom))] !duration-0 data-[state=open]:!animate-none data-[state=closed]:!animate-none sm:!bottom-auto sm:!left-[50%] sm:!top-[50%] sm:!w-[calc(100%-2rem)] sm:!max-w-md sm:!translate-x-[-50%] sm:!translate-y-[-50%] sm:!rounded-[var(--radius)] sm:!pb-6"
+        >
+          <DialogHeader className="mb-4">
+            <DialogTitle>{t('bsvPayment.manageWalletButton')}</DialogTitle>
+          </DialogHeader>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Button
               onClick={closeSheetAndRun(openPubKeyModal)}
               variant="outline"
+              className="w-full"
               disabled={isWatchOnly || !pubKeyHex}
               title={isWatchOnly ? t('bsvPayment.publicKeyUnavailable') : ''}
             >
@@ -271,6 +274,7 @@ const WalletManager = ({
             <Button
               onClick={closeSheetAndRun(showBackup)}
               variant="outline"
+              className="w-full"
               disabled={isWatchOnly}
               title={isWatchOnly ? t('bsvPayment.airGap.watchOnlyNoKey') : ''}
             >
@@ -279,24 +283,40 @@ const WalletManager = ({
             <Button
               onClick={closeSheetAndRun(onChangePassword)}
               variant="outline"
+              className="w-full"
               disabled={isWatchOnly || !onChangePassword}
               title={isWatchOnly ? t('bsvPayment.airGap.watchOnlyNoKey') : ''}
             >
               {t('bsvPayment.changePasswordButton')}
             </Button>
-            <Button onClick={closeSheetAndRun(triggerImportWallet)} variant="outline">{t('bsvPayment.importWalletButton')}</Button>
+            <Button
+              onClick={closeSheetAndRun(triggerImportWallet)}
+              variant="outline"
+              className="w-full"
+            >
+              {t('bsvPayment.importWalletButton')}
+            </Button>
             <Button
               variant="outline"
+              className="w-full"
               onClick={closeSheetAndRun(() => openAirGap('signer'))}
               disabled={isWatchOnly}
               title={isWatchOnly ? t('bsvPayment.airGap.watchOnlyNoKey') : ''}
             >
               {t('bsvPayment.airGap.signerButton')}
             </Button>
-            <Button onClick={closeSheetAndRun(showDeleteWalletConfirm)} variant="destructive">{t('bsvPayment.deleteWalletButton')}</Button>
+            <div className="mt-1 border-t border-border pt-3 sm:col-span-2">
+              <Button
+                onClick={closeSheetAndRun(showDeleteWalletConfirm)}
+                variant="destructive"
+                className="w-full"
+              >
+                {t('bsvPayment.deleteWalletButton')}
+              </Button>
+            </div>
           </div>
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
 
       <Sheet
         open={Boolean(airGapMode)}
