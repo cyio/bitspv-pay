@@ -4,7 +4,13 @@ import { X, Check, Copy } from 'lucide-react';
 import { useDialog } from '../contexts/DialogContext';
 import QRScanner from './QRScanner';
 import { SimpleSelect, SimpleSelectItem } from '@/components/ui/SimpleSelect';
-import { isValidAddress, isValidPaymail, convertSatoshisToBSV, convertSatoshisToFiat } from '../utils/bsv';
+import {
+  isValidAddress,
+  isValidPaymail,
+  formatBsvAmount,
+  formatSatoshis,
+  convertSatoshisToFiat,
+} from '../utils/bsv';
 import { copyText } from '../utils/clipboard';
 import { useLockBodyScroll } from './Portal';
 import { getTxExplorerUrl } from '../utils/apiProviderHealth';
@@ -19,6 +25,17 @@ const ScanIcon = () => (
     />
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
   </svg>
+);
+
+/**
+ * 固定标签列宽 + 金额右对齐：长地址换行也不会把标签挤错位。
+ * tabular-nums 是全局样式，这里再显式写一遍确保金额列对齐。
+ */
+const DetailRow = ({ label, children, valueClassName = '', rowClassName = '' }) => (
+  <div className={`grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)] gap-x-3 ${rowClassName}`}>
+    <dt className="text-muted-foreground">{label}</dt>
+    <dd className={`min-w-0 text-right font-mono tabular-nums ${valueClassName}`}>{children}</dd>
+  </div>
 );
 
 /**
@@ -95,7 +112,7 @@ export default function SendPanel({
   const setSatoshis = useCallback(
     sats => {
       if (sats === null) return setAmount('');
-      if (unit === 'BSV') setAmount(convertSatoshisToBSV(sats));
+      if (unit === 'BSV') setAmount(formatBsvAmount(sats));
       else if (unit === 'sats') setAmount(String(sats));
       else if (unit === 'USD') setAmount(rate ? convertSatoshisToFiat(sats, rate) : '');
     },
@@ -174,31 +191,31 @@ export default function SendPanel({
     const confirmed = await showDialog({
       title: t('bsvPayment.transfer.confirmTitle'),
       message: (
-        <div className="space-y-2 text-sm">
-          <div className="flex items-start justify-between gap-4">
-            <span className="text-muted-foreground">{t('bsvPayment.transfer.confirmRecipient')}</span>
-            <span className="break-all text-right font-mono">{target}</span>
-          </div>
-          <div className="flex items-start justify-between gap-4">
-            <span className="text-muted-foreground">{t('bsvPayment.transfer.confirmAmount')}</span>
-            <span className="text-right">
-              {convertSatoshisToBSV(amountSatoshis)} BSV ({amountSatoshis} sats)
-              {rate ? ` · $${convertSatoshisToFiat(amountSatoshis, rate)}` : ''}
-            </span>
-          </div>
-          <div className="flex items-start justify-between gap-4">
-            <span className="text-muted-foreground">{t('bsvPayment.transfer.confirmFee')}</span>
-            <span className="text-right">{fee} sats</span>
-          </div>
-          <div className="flex items-start justify-between gap-4 border-t border-border pt-2 font-medium">
-            <span>{t('bsvPayment.transfer.confirmTotal')}</span>
-            <span className="text-right">
-              {convertSatoshisToBSV(total)} BSV ({total} sats)
-              {rate ? ` · $${convertSatoshisToFiat(total, rate)}` : ''}
-            </span>
-          </div>
-          <p className="pt-1 text-xs text-[var(--danger)]">{t('bsvPayment.transfer.irreversible')}</p>
-        </div>
+        <>
+          <dl className="space-y-2 text-sm">
+          <DetailRow
+            label={t('bsvPayment.transfer.confirmRecipient')}
+            valueClassName="break-all"
+          >
+            {target}
+          </DetailRow>
+          <DetailRow label={t('bsvPayment.transfer.confirmAmount')}>
+            {formatBsvAmount(amountSatoshis)} BSV ({formatSatoshis(amountSatoshis)} sats)
+            {rate ? ` · $${convertSatoshisToFiat(amountSatoshis, rate)}` : ''}
+          </DetailRow>
+          <DetailRow label={t('bsvPayment.transfer.confirmFee')}>
+            {formatSatoshis(fee)} sats
+          </DetailRow>
+          <DetailRow
+            label={t('bsvPayment.transfer.confirmTotal')}
+            rowClassName="border-t border-border pt-2 font-medium"
+          >
+            {formatBsvAmount(total)} BSV ({formatSatoshis(total)} sats)
+            {rate ? ` · $${convertSatoshisToFiat(total, rate)}` : ''}
+          </DetailRow>
+        </dl>
+        <p className="pt-1 text-xs text-[var(--danger)]">{t('bsvPayment.transfer.irreversible')}</p>
+        </>
       ),
       confirmText: t('bsvPayment.transfer.confirmAction'),
       cancelText: t('bsvPayment.cancelButton'),
@@ -287,32 +304,26 @@ export default function SendPanel({
             </div>
 
             <dl className="mt-6 space-y-2 rounded-[var(--radius)] bg-muted p-4 text-sm">
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">{t('bsvPayment.transfer.confirmAmount')}</dt>
-                <dd className="text-right font-mono">
-                  {convertSatoshisToBSV(receipt.amount)} BSV ({receipt.amount} sats)
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">{t('bsvPayment.transfer.confirmRecipient')}</dt>
-                <dd className="min-w-0 break-all text-right font-mono text-xs">{receipt.target}</dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">{t('bsvPayment.transfer.confirmFee')}</dt>
-                <dd className="text-right font-mono">{receipt.fee} sats</dd>
-              </div>
-              <div className="flex justify-between gap-3 border-t border-border pt-2 font-medium">
-                <dt>{t('bsvPayment.transfer.confirmTotal')}</dt>
-                <dd className="text-right font-mono">{convertSatoshisToBSV(receipt.total)} BSV</dd>
-              </div>
-              <div className="flex justify-between gap-3 text-xs text-muted-foreground">
-                <dt>{t('bsvPayment.transfer.sentAt')}</dt>
-                <dd>
-                  {new Date(receipt.at).toLocaleString(
-                    String(i18n.language || '').startsWith('zh') ? 'zh-CN' : 'en-US'
-                  )}
-                </dd>
-              </div>
+              <DetailRow label={t('bsvPayment.transfer.confirmAmount')}>
+                {formatBsvAmount(receipt.amount)} BSV ({formatSatoshis(receipt.amount)} sats)
+              </DetailRow>
+              <DetailRow label={t('bsvPayment.transfer.confirmRecipient')} valueClassName="break-all text-xs">
+                {receipt.target}
+              </DetailRow>
+              <DetailRow label={t('bsvPayment.transfer.confirmFee')}>
+                {formatSatoshis(receipt.fee)} sats
+              </DetailRow>
+              <DetailRow
+                label={t('bsvPayment.transfer.confirmTotal')}
+                rowClassName="border-t border-border pt-2 font-medium"
+              >
+                {formatBsvAmount(receipt.total)} BSV ({formatSatoshis(receipt.total)} sats)
+              </DetailRow>
+              <DetailRow label={t('bsvPayment.transfer.sentAt')} valueClassName="text-xs text-muted-foreground">
+                {new Date(receipt.at).toLocaleString(
+                  String(i18n.language || '').startsWith('zh') ? 'zh-CN' : 'en-US'
+                )}
+              </DetailRow>
             </dl>
 
             {receipt.txid && (
@@ -462,6 +473,7 @@ export default function SendPanel({
                   value={unit}
                   onValueChange={setUnit}
                   className="w-[86px] shrink-0"
+                  triggerClassName="h-11"
                   ariaLabel={t('bsvPayment.transfer.unitLabel')}
                 >
                   <SimpleSelectItem value="BSV">BSV</SimpleSelectItem>
@@ -475,14 +487,16 @@ export default function SendPanel({
                   <span>{t('bsvPayment.transfer.estimating')}</span>
                 ) : estimate ? (
                   <div className="space-y-0.5">
-                    <div className="flex justify-between gap-3">
+                    <div className="grid grid-cols-[minmax(0,4.5rem)_minmax(0,1fr)] gap-x-3">
                       <span>{t('bsvPayment.transfer.confirmFee')}</span>
-                      <span className="font-mono">{estimate.fee} sats</span>
+                      <span className="text-right font-mono tabular-nums">
+                        {formatSatoshis(estimate.fee)} sats
+                      </span>
                     </div>
-                    <div className="flex justify-between gap-3">
+                    <div className="grid grid-cols-[minmax(0,4.5rem)_minmax(0,1fr)] gap-x-3">
                       <span>{t('bsvPayment.transfer.confirmTotal')}</span>
-                      <span className="font-mono">
-                        {convertSatoshisToBSV(estimate.total)} BSV
+                      <span className="text-right font-mono tabular-nums">
+                        {formatBsvAmount(estimate.total)} BSV
                         {rate ? ` · $${convertSatoshisToFiat(estimate.total, rate)}` : ''}
                       </span>
                     </div>

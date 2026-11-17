@@ -34,6 +34,25 @@ function convertSatoshisToBSV(satoshis) {
   return bsv.toFixed(8);
 }
 
+/** 最多 8 位小数，去掉尾部 0：0.00100000 → 0.001。用于确认/回执展示。 */
+function formatBsvAmount(satoshis) {
+  const value = Number(satoshis) / 100000000;
+  if (!Number.isFinite(value)) return '0';
+  return (
+    value
+      .toFixed(8)
+      .replace(/(\.\d*?[1-9])0+$/, '$1')
+      .replace(/\.0+$/, '') || '0'
+  );
+}
+
+/** sats 加千分位，便于和 BSV 金额对照阅读。 */
+function formatSatoshis(satoshis) {
+  const value = Number(satoshis);
+  if (!Number.isFinite(value)) return '0';
+  return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
 function convertSatoshisToFiat(satoshis, rate) {
   if (typeof satoshis !== 'number' || typeof rate !== 'number' || rate <= 0) {
     return '0.00';
@@ -119,6 +138,8 @@ export {
   getSourceTransaction2,
   getSourceTransaction3,
   convertSatoshisToBSV,
+  formatBsvAmount,
+  formatSatoshis,
   getUTXOs,
   getBalance,
   getAddressDetail,

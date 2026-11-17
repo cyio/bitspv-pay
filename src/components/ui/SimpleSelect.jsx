@@ -4,7 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
  * 轻量下拉。以前只有鼠标能操作：Tab 进得去、方向键和回车都没反应，
  * 屏幕阅读器也看不出它是列表。这里补上 listbox 语义和键盘操作。
  */
-const SimpleSelect = ({ value, onValueChange, children, className, ariaLabel }) => {
+const SimpleSelect = ({ value, onValueChange, children, className, triggerClassName, ariaLabel }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const selectRef = useRef(null);
@@ -77,7 +77,7 @@ const SimpleSelect = ({ value, onValueChange, children, className, ariaLabel }) 
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-label={ariaLabel}
-        className="flex h-9 w-full items-center justify-between whitespace-nowrap rounded-[var(--radius)] border border-input bg-transparent px-3 py-2 text-sm ring-offset-background hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1"
+        className={`flex w-full items-center justify-between whitespace-nowrap rounded-[var(--radius)] border border-input bg-transparent px-3 py-2 text-sm ring-offset-background hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 ${triggerClassName || 'h-9'}`}
         onClick={() => setIsOpen(!isOpen)}
       >
         <span className="truncate">
