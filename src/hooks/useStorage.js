@@ -11,6 +11,26 @@ const BACKUP_STATUS_PREFIX = 'backup-status-';
 import { useMemo } from 'react';
 
 const OLD_PRIV_KEY = 'priv-key'; // 定义旧私钥的 localStorage key
+const PRIVACY_MODE = 'privacy-mode'; // 隐私模式：只影响界面显示，不是钱包数据
+
+/** 隐私模式下界面把余额/金额打码。读不到时按关闭处理。 */
+export function getPrivacyMode() {
+  try {
+    return localStorage.getItem(PRIVACY_MODE) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setPrivacyMode(value) {
+  const enabled = Boolean(value);
+  try {
+    localStorage.setItem(PRIVACY_MODE, enabled.toString());
+  } catch {
+    // localStorage 不可写（无痕/配额）：本次会话仍按传入值生效，只是不持久化。
+  }
+  return enabled;
+}
 
 export const useStorage = () => {
   return useMemo(() => {
@@ -101,6 +121,9 @@ export const useStorage = () => {
       getIsWatchOnly,
       setIsWatchOnly,
       removeIsWatchOnly,
+      // 隐私模式是界面偏好，不放进 clearWalletData。
+      getPrivacyMode,
+      setPrivacyMode,
     };
   }, []);
 };

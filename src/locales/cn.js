@@ -326,6 +326,11 @@ export default {
       themeAuto: '跟随系统',
       themeLight: '浅色',
       themeDark: '深色',
+      privacyMode: '隐藏余额',
+      privacyModeDesc: '本机隐藏余额与交易金额，链上数据不变。',
+      privacyModeOn: '余额已隐藏',
+      privacyModeOff: '余额可见',
+      hidden: '已隐藏',
     },
     debugConsole: {
       open: '打开系统日志',

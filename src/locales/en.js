@@ -354,6 +354,11 @@ export default {
       themeAuto: 'System',
       themeLight: 'Light',
       themeDark: 'Dark',
+      privacyMode: 'Hide balances',
+      privacyModeDesc: 'Masks balances and transaction amounts on this device. Chain data is unchanged.',
+      privacyModeOn: 'Balances hidden',
+      privacyModeOff: 'Balances visible',
+      hidden: 'Hidden',
     },
     debugConsole: {
       open: 'Open system log',

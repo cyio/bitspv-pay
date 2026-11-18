@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Monitor, Sun, Moon } from 'lucide-react';
+import { Monitor, Sun, Moon, Eye, EyeOff } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   getAvailableProviders,
@@ -8,6 +8,7 @@ import {
   getCurrentProviderName,
 } from '../utils/apiProviderHealth';
 import { getThemePreference, setThemePreference } from '../utils/theme';
+import { getPrivacyMode, setPrivacyMode } from '../hooks/useStorage';
 
 const PROVIDER_LABELS = {
   bananablocks: 'Bananablocks',
@@ -20,7 +21,7 @@ const LANGUAGE_OPTIONS = [
   { value: 'zh', label: '中文' },
 ];
 
-export default function SettingsModal({ show, onClose }) {
+export default function SettingsModal({ show, onClose, privacyMode = false, onPrivacyModeChange }) {
   const { t, i18n } = useTranslation();
   const providers = getAvailableProviders();
   const [themePreference, setThemePreferenceState] = useState(getThemePreference);
@@ -33,6 +34,9 @@ export default function SettingsModal({ show, onClose }) {
     if (!show) return;
     setThemePreferenceState(getThemePreference());
     setProviderName(getCurrentProviderName());
+    // 隐私模式也可能在别的标签页被改过：以存储为准回写父组件的状态。
+    const storedPrivacyMode = getPrivacyMode();
+    if (storedPrivacyMode !== privacyMode) onPrivacyModeChange?.(storedPrivacyMode);
   }, [show]);
 
   const themeOptions = [
@@ -49,6 +53,10 @@ export default function SettingsModal({ show, onClose }) {
 
   const handleTheme = (value) => {
     setThemePreferenceState(setThemePreference(value));
+  };
+
+  const handlePrivacyMode = () => {
+    onPrivacyModeChange?.(setPrivacyMode(!privacyMode));
   };
 
   const optionClass = (selected) =>
@@ -99,6 +107,32 @@ export default function SettingsModal({ show, onClose }) {
                 </button>
               ))}
             </div>
+          </section>
+
+          <section>
+            <p className="mb-2 text-sm text-muted-foreground">{t('bsvPayment.settings.privacyMode')}</p>
+            <button
+              type="button"
+              onClick={handlePrivacyMode}
+              aria-pressed={privacyMode}
+              className={`flex w-full items-center justify-center gap-1.5 rounded-[var(--radius)] border px-4 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                privacyMode
+                  ? 'border-primary bg-primary/10 text-primary'
+                  : 'border-border text-foreground hover:bg-muted'
+              }`}
+            >
+              {privacyMode
+                ? <EyeOff className="h-4 w-4" aria-hidden="true" />
+                : <Eye className="h-4 w-4" aria-hidden="true" />}
+              <span>
+                {privacyMode
+                  ? t('bsvPayment.settings.privacyModeOn')
+                  : t('bsvPayment.settings.privacyModeOff')}
+              </span>
+            </button>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t('bsvPayment.settings.privacyModeDesc')}
+            </p>
           </section>
 
           <section>

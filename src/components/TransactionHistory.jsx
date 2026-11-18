@@ -6,7 +6,7 @@ import { Copy, Check } from 'lucide-react';
 import { getTxExplorerUrl } from '../utils/apiProviderHealth';
 import { copyText } from '../utils/clipboard';
 
-const TransactionHistory = ({ address, pubKey }) => {
+const TransactionHistory = ({ address, pubKey, privacyMode = false }) => {
   const { t, i18n } = useTranslation();
   const {
     transactions,
@@ -116,8 +116,15 @@ const TransactionHistory = ({ address, pubKey }) => {
                             ? t('transactionHistory.received')
                             : t('transactionHistory.sent')}
                         </span>
-                        {tx.type === 'income' ? '+' : '-'}
-                        {formatAmount(tx.amount)}
+                        {privacyMode ? (
+                          // 隐私模式：金额和 +/- 一起打码，单位和收支文字仍保留。
+                          <span role="img" aria-label={t('bsvPayment.settings.hidden')}>••••</span>
+                        ) : (
+                          <>
+                            {tx.type === 'income' ? '+' : '-'}
+                            {formatAmount(tx.amount)}
+                          </>
+                        )}
                         <span className="ml-1 text-xs font-normal">BSV</span>
                       </span>
                     )}

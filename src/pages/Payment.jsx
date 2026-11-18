@@ -20,6 +20,7 @@ import { copyText } from '../utils/clipboard';
 import { OFFLINE_RELEASE_URL } from '../utils/links';
 import { isValidAddress } from '../utils/bsv';
 import ReceiveModal from '../components/ReceiveModal.jsx';
+import { getPrivacyMode } from '../hooks/useStorage';
 
 function WalletUI() {
   const { t } = useTranslation();
@@ -78,6 +79,8 @@ function WalletUI() {
   const [isDonationModalVisible, setIsDonationModalVisible] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  // 隐私模式的唯一状态源：SettingsModal 只负责切换并回调。
+  const [privacyMode, setPrivacyMode] = useState(getPrivacyMode);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState('');
@@ -392,6 +395,7 @@ function WalletUI() {
                   isRefreshing={isRefreshing}
                   isBalanceLoading={isBalanceLoading}
                   balanceError={balanceError}
+                  privacyMode={privacyMode}
                 />
                 <WalletManager
                   ref={walletManagerRef}
@@ -551,7 +555,7 @@ function WalletUI() {
               <DialogHeader>
                 <DialogTitle>{t('transactionHistory.title')}</DialogTitle>
               </DialogHeader>
-              <TransactionHistory address={address} pubKey={pubKey} />
+              <TransactionHistory address={address} pubKey={pubKey} privacyMode={privacyMode} />
             </DialogContent>
           </Dialog>
 
@@ -618,7 +622,12 @@ function WalletUI() {
             qrcode={qrcode}
           />
 
-          <SettingsModal show={showSettingsModal} onClose={() => setShowSettingsModal(false)} />
+          <SettingsModal
+            show={showSettingsModal}
+            onClose={() => setShowSettingsModal(false)}
+            privacyMode={privacyMode}
+            onPrivacyModeChange={setPrivacyMode}
+          />
 
           <DonationModal
             show={isDonationModalVisible}

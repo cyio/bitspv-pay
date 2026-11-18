@@ -13,6 +13,7 @@ const WalletInfo = ({
   isRefreshing,
   isBalanceLoading = false,
   balanceError = '',
+  privacyMode = false,
 }) => {
   const { t } = useTranslation();
 
@@ -55,15 +56,22 @@ const WalletInfo = ({
           <span className="text-center" role="status">
             {t('bsvPayment.balanceLabel')}:
             <span className="font-semibold">
-              {convertSatoshisToBSV(walletBalance.total)} BSV
-              {rate && (
-                <span className="font-normal">
-                  {' '}
-                  (${convertSatoshisToFiat(walletBalance.total, rate)})
-                </span>
+              {privacyMode ? (
+                // 隐私模式：余额与法币估值一起打码，读屏器读「已隐藏」。
+                <span role="img" aria-label={t('bsvPayment.settings.hidden')}>••••</span>
+              ) : (
+                <>
+                  {convertSatoshisToBSV(walletBalance.total)} BSV
+                  {rate && (
+                    <span className="font-normal">
+                      {' '}
+                      (${convertSatoshisToFiat(walletBalance.total, rate)})
+                    </span>
+                  )}
+                </>
               )}
             </span>
-            {unconfirmed > 0 && (
+            {!privacyMode && unconfirmed > 0 && (
               <span className="ml-2 text-[11px] text-[var(--warn)]">
                 {t('bsvPayment.balanceUnconfirmed', {
                   amount: convertSatoshisToBSV(unconfirmed),
