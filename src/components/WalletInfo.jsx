@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy, Check, RefreshCw, Eye, EyeOff } from 'lucide-react';
-import { convertSatoshisToBSV, convertSatoshisToFiat } from '../utils/bsv';
+import { formatBsvBalance, formatFiatAmount, convertSatoshisToFiat } from '../utils/bsv';
 
 const WalletInfo = ({
   address,
@@ -65,11 +65,11 @@ const WalletInfo = ({
                 <span role="img" aria-label={t('bsvPayment.settings.hidden')}>••••</span>
               ) : (
                 <>
-                  {convertSatoshisToBSV(walletBalance.total)} BSV
+                  {formatBsvBalance(walletBalance.total)} BSV
                   {rate && (
                     <span className="font-normal">
                       {' '}
-                      (${convertSatoshisToFiat(walletBalance.total, rate)})
+                      (${formatFiatAmount(convertSatoshisToFiat(walletBalance.total, rate))})
                     </span>
                   )}
                 </>
@@ -78,7 +78,7 @@ const WalletInfo = ({
             {!privacyMode && unconfirmed > 0 && (
               <span className="ml-2 text-[11px] text-[var(--warn)]">
                 {t('bsvPayment.balanceUnconfirmed', {
-                  amount: convertSatoshisToBSV(unconfirmed),
+                  amount: formatBsvBalance(unconfirmed),
                 })}
               </span>
             )}

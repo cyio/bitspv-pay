@@ -62,6 +62,24 @@ function convertSatoshisToFiat(satoshis, rate) {
   return fiat.toFixed(2);
 }
 
+/** 余额展示：千分位 + 按金额自适应小数位（大额少显示几位），最多保留 8 位 satoshi 精度。 */
+function formatBsvBalance(satoshis) {
+  const value = Number(satoshis) / 100000000;
+  if (!Number.isFinite(value)) return '0';
+  const decimals = Math.abs(value) >= 1000 ? 2 : Math.abs(value) >= 1 ? 4 : 8;
+  return value.toLocaleString('en-US', { maximumFractionDigits: decimals });
+}
+
+/** 法币金额展示：千分位 + 固定两位小数。仅用于展示，输入/计算仍用 convertSatoshisToFiat。 */
+function formatFiatAmount(amount) {
+  const value = Number(amount);
+  if (!Number.isFinite(value)) return '0.00';
+  return value.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
 function convertFiatToSatoshis(fiatAmount, rate) {
   if (typeof fiatAmount !== 'number' || typeof rate !== 'number' || rate <= 0) {
     return 0;
@@ -139,6 +157,8 @@ export {
   getSourceTransaction3,
   convertSatoshisToBSV,
   formatBsvAmount,
+  formatBsvBalance,
+  formatFiatAmount,
   formatSatoshis,
   getUTXOs,
   getBalance,
