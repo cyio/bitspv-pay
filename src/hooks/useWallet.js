@@ -42,7 +42,10 @@ export function useWallet() {
   const [isBalanceLoading, setIsBalanceLoading] = useState(false);
   const [balanceError, setBalanceError] = useState('');
   const [transferStatus, setTransferStatus] = useState(null);
-  const [transferMessage, setTransferMessage] = useState('');
+  // transferMessage 既可能是纯文本，也可能是带区块浏览器链接的对象（见 sendTransaction 成功分支）。
+  const [transferMessage, setTransferMessage] = useState(
+    /** @type {string | {text: string, linkUrl?: string, linkText?: string}} */ ('')
+  );
   const [isWatchOnly, setIsWatchOnly] = useState(storage.getIsWatchOnly());
 
   const isWalletUiVisible = useMemo(() => !!address, [address]);
@@ -426,7 +429,10 @@ export function useWallet() {
   }, [storage, promptForPin, refreshBalance]);
 
   const getWifForBackup = useCallback(async () => {
-    const result = await ensurePrivateKeyLoaded(pubKey, address);
+    // 调用方多传了 address（实现只用第一个参数）；用 JSDoc 可变参数签名标注，不改运行时。
+    const result = await /** @type {(pubKey: any, address?: any) => Promise<any>} */ (
+      ensurePrivateKeyLoaded
+    )(pubKey, address);
     if (result && result.loadedPrivKey && result.pin) {
       return await generateEncryptedBackupData(
         result.loadedPrivKey.toWif(),
@@ -700,11 +706,17 @@ export function useWallet() {
         }
 
         // Parallelize user PIN input and fetching UTXOs (if not already cached)
-        const [keyResult] = await Promise.all([ensurePrivateKeyLoaded(pubKey, address)]);
+        const [keyResult] = await Promise.all([
+          /** @type {(pubKey: any, address?: any) => Promise<any>} */ (
+            ensurePrivateKeyLoaded
+          )(pubKey, address),
+        ]);
 
         if (!keyResult || !keyResult.loadedPrivKey) {
           if (keyResult && keyResult.error === 'unlock-cancelled') {
-            const error = new Error(keyResult.message || 'Operation cancelled by user.');
+            const error = /** @type {Error & {cancelled?: boolean, code?: any}} */ (
+              new Error(keyResult.message || 'Operation cancelled by user.')
+            );
             error.cancelled = true;
             throw error;
           }
@@ -723,15 +735,23 @@ export function useWallet() {
         });
 
         if (result?.error === 0) {
+          // processRefund 返回各分支的联合类型，断言到成功形状以读取 txid / 广播状态。
+          const success = /** @type {{txid: string, broadcastStatus?: 'pending' | 'seen' | 'mined'}} */ (result);
+          let text = t('bsvPayment.statusMessages.transactionSent');
+          if (success.broadcastStatus) {
+            text = `${text} · ${t(`bsvPayment.broadcastStatus.${success.broadcastStatus}`)}`;
+          }
           const successMessage = {
-            text: t('bsvPayment.statusMessages.transactionSent'),
-            linkUrl: getTxExplorerUrl(result.txid),
+            text,
+            linkUrl: getTxExplorerUrl(success.txid),
             linkText: t('bsvPayment.viewOnExplorer'),
           };
           setTransferMessage(successMessage);
-          return { success: true, txid: result.txid };
+          return { success: true, txid: success.txid };
         } else {
-          const error = new Error(result.message || 'Transaction failed');
+          const error = /** @type {Error & {cancelled?: boolean, code?: any}} */ (
+            new Error(result.message || 'Transaction failed')
+          );
           error.code = result.error;
           throw error;
         }

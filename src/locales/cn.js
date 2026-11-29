@@ -121,6 +121,11 @@ export default {
         error: '转出失败',
       },
     },
+    broadcastStatus: {
+      pending: '已提交给广播服务，等待网络确认',
+      seen: '网络已接受，等待上链',
+      mined: '已上链',
+    },
     backupDataNote: '二维码丢失或泄露将导致资金永久性损失。请在安全环境下查看并备份。',
     pinModal: {
       enterPinTitle: '解锁钱包',
@@ -309,6 +314,8 @@ export default {
       copied: '已复制',
     },
     refreshBalanceButton: '刷新余额',
+    hideBalance: '隐藏余额',
+    showBalance: '显示余额',
     copyButton: '复制',
     viewPublicKeyButton: '查看公钥',
     publicKeyModalTitle: '公钥',
@@ -326,10 +333,6 @@ export default {
       themeAuto: '跟随系统',
       themeLight: '浅色',
       themeDark: '深色',
-      privacyMode: '隐藏余额',
-      privacyModeDesc: '本机隐藏余额与交易金额，链上数据不变。',
-      privacyModeOn: '余额已隐藏',
-      privacyModeOff: '余额可见',
       hidden: '已隐藏',
     },
     debugConsole: {

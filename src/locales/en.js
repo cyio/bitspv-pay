@@ -133,6 +133,11 @@ export default {
         error: 'Transfer failed',
       },
     },
+    broadcastStatus: {
+      pending: 'Submitted to broadcaster, awaiting network confirmation',
+      seen: 'Accepted by network, awaiting mining',
+      mined: 'Mined',
+    },
     backupDataNote:
       'QR code loss or leakage will result in permanent loss of funds. Please view and back it up in a secure environment.',
     pinModal: {
@@ -335,6 +340,8 @@ export default {
       copied: 'Copied',
     },
     refreshBalanceButton: 'Refresh Balance',
+    hideBalance: 'Hide balance',
+    showBalance: 'Show balance',
     copyButton: 'Copy',
     viewPublicKeyButton: 'View Public Key',
     publicKeyModalTitle: 'Public Key',
@@ -354,10 +361,6 @@ export default {
       themeAuto: 'System',
       themeLight: 'Light',
       themeDark: 'Dark',
-      privacyMode: 'Hide balances',
-      privacyModeDesc: 'Masks balances and transaction amounts on this device. Chain data is unchanged.',
-      privacyModeOn: 'Balances hidden',
-      privacyModeOff: 'Balances visible',
       hidden: 'Hidden',
     },
     debugConsole: {

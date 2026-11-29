@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Check, RefreshCw } from 'lucide-react';
+import { Copy, Check, RefreshCw, Eye, EyeOff } from 'lucide-react';
 import { convertSatoshisToBSV, convertSatoshisToFiat } from '../utils/bsv';
 
 const WalletInfo = ({
@@ -14,6 +14,7 @@ const WalletInfo = ({
   isBalanceLoading = false,
   balanceError = '',
   privacyMode = false,
+  onTogglePrivacy,
 }) => {
   const { t } = useTranslation();
 
@@ -21,16 +22,19 @@ const WalletInfo = ({
   const copyLabel = isCopied
     ? t('bsvPayment.statusMessages.addressCopied')
     : t('bsvPayment.copyButton');
+  const privacyLabel = privacyMode
+    ? t('bsvPayment.showBalance')
+    : t('bsvPayment.hideBalance');
 
   return (
     <>
       <div className="mb-4">
-        <div className="flex items-start gap-2 rounded-[var(--radius)] bg-muted p-3">
+        <div className="flex items-start gap-1 rounded-[var(--radius)] bg-muted px-2 py-3">
           <div className="min-w-0 flex-1">
             <p className="text-[11px] leading-4 text-muted-foreground">
               {t('bsvPayment.receive.addressLabel')}
             </p>
-            <div className="select-all break-all font-mono text-sm">{address}</div>
+            <div className="select-all break-all font-mono text-[13px]">{address}</div>
           </div>
           <button
             onClick={copyAddress}
@@ -80,6 +84,15 @@ const WalletInfo = ({
             )}
           </span>
         )}
+        <button
+          onClick={onTogglePrivacy}
+          title={privacyLabel}
+          aria-label={privacyLabel}
+          aria-pressed={privacyMode}
+          className="flex h-9 w-9 items-center justify-center rounded-[var(--radius)] text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          {privacyMode ? <EyeOff size={16} /> : <Eye size={16} />}
+        </button>
         <button
           onClick={refreshAll}
           disabled={isRefreshing}

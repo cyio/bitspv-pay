@@ -13,6 +13,10 @@ export function usePinManager() {
   const { t } = useTranslation();
   const { promptForPin, showInfo } = usePinPrompt();
 
+  /**
+   * @param {any} currentPubKey
+   * @returns {Promise<any>}
+   */
   const ensurePrivateKeyLoaded = useCallback(async (currentPubKey) => {
     const { ciphertext: encryptedWif, iv, salt, walletName: storedWalletName } = storage.getEncryptedWifData();
 

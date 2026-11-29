@@ -20,7 +20,11 @@ import { copyText } from '../utils/clipboard';
 import { OFFLINE_RELEASE_URL } from '../utils/links';
 import { isValidAddress } from '../utils/bsv';
 import ReceiveModal from '../components/ReceiveModal.jsx';
-import { getPrivacyMode } from '../hooks/useStorage';
+import {
+  getPrivacyMode,
+  setPrivacyMode as persistPrivacyMode,
+  PRIVACY_MODE_STORAGE_KEY,
+} from '../hooks/useStorage';
 
 function WalletUI() {
   const { t } = useTranslation();
@@ -79,7 +83,7 @@ function WalletUI() {
   const [isDonationModalVisible, setIsDonationModalVisible] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
-  // 隐私模式的唯一状态源：SettingsModal 只负责切换并回调。
+  // 隐私模式的唯一状态源：余额旁的 Eye 按钮负责切换。
   const [privacyMode, setPrivacyMode] = useState(getPrivacyMode);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importText, setImportText] = useState('');
@@ -111,6 +115,21 @@ function WalletUI() {
       setIsRefreshing(false);
     }
   }, [isRefreshing, refreshBalance]);
+
+  const handleTogglePrivacy = useCallback(() => {
+    setPrivacyMode(current => persistPrivacyMode(!current));
+  }, []);
+
+  // 另一个标签页切换了隐私模式时，以存储为准同步（旧版在打开设置时同步，现在入口移到余额旁）。
+  useEffect(() => {
+    const handleStorage = event => {
+      if (event.key === PRIVACY_MODE_STORAGE_KEY) {
+        setPrivacyMode(event.newValue === 'true');
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
 
   useEffect(() => {
     if (isInitializing.current) return;
@@ -396,6 +415,7 @@ function WalletUI() {
                   isBalanceLoading={isBalanceLoading}
                   balanceError={balanceError}
                   privacyMode={privacyMode}
+                  onTogglePrivacy={handleTogglePrivacy}
                 />
                 <WalletManager
                   ref={walletManagerRef}
@@ -625,8 +645,6 @@ function WalletUI() {
           <SettingsModal
             show={showSettingsModal}
             onClose={() => setShowSettingsModal(false)}
-            privacyMode={privacyMode}
-            onPrivacyModeChange={setPrivacyMode}
           />
 
           <DonationModal

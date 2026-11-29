@@ -7,6 +7,7 @@ if (window.trustedTypes && window.trustedTypes.createPolicy) {
   });
 }
 
+import './polyfills'; // 必须最先求值：@bsv/paymail 在模块加载时就用到全局 Buffer
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, HashRouter, Routes, Route } from 'react-router-dom';

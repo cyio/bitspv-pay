@@ -114,6 +114,7 @@ export function AirGapSender({ address, rate, utxos: cachedUtxos = [], onDone, o
   const [status, setStatus] = useState(null);   // 'error' | 'success'
   const [statusMsg, setStatusMsg] = useState('');
   const [txid, setTxid] = useState('');
+  const [broadcastStatus, setBroadcastStatus] = useState('');
   const [paymailWarning, setPaymailWarning] = useState('');
 
   const STEPS = t('bsvPayment.airGap.sender.steps', { returnObjects: true });
@@ -142,6 +143,7 @@ export function AirGapSender({ address, rate, utxos: cachedUtxos = [], onDone, o
     setStep('building');
     setStatus(null);
     setStatusMsg('');
+    setBroadcastStatus('');
 
     try {
       // 解析 Paymail（需联网，热端负责）
@@ -209,16 +211,19 @@ export function AirGapSender({ address, rate, utxos: cachedUtxos = [], onDone, o
 
     setStep('broadcasting');
     setStatus(null); setStatusMsg('');
+    setBroadcastStatus('');
 
     const broadcastResult = await broadcastSignedTx(signedPayload.txHex, {
       address,
       paymailRefs: signingRequest?.paymailRefs || [],
       addLog,
       onPaymailWarning: (paymail) => setPaymailWarning(t('bsvPayment.airGap.sender.paymailNotifyFailed', { paymail })),
+      utxos: signingRequest?.utxos ?? [],
     });
 
     if (broadcastResult.error === 0) {
       setTxid(broadcastResult.txid);
+      setBroadcastStatus(broadcastResult.broadcastStatus || '');
       setStep('done');
       // 不在此处调用 onDone，等用户点击"完成"按钮后再触发，避免组件提前 unmount
     } else {
@@ -363,6 +368,11 @@ export function AirGapSender({ address, rate, utxos: cachedUtxos = [], onDone, o
             <p className="mb-2 text-lg font-bold text-[var(--seal-text)]">
               {t('bsvPayment.airGap.sender.broadcastSuccess')}
             </p>
+            {broadcastStatus && (
+              <p className="mb-1 text-xs text-muted-foreground">
+                {t(`bsvPayment.broadcastStatus.${broadcastStatus}`)}
+              </p>
+            )}
             {txid && (
               <div className="mt-2 text-xs text-muted-foreground">
                 TXID:

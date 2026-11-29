@@ -560,7 +560,7 @@ function collectEnvironment() {
     }
   })();
   const standalone =
-    window.matchMedia?.('(display-mode: standalone)')?.matches || navigator.standalone === true;
+    window.matchMedia?.('(display-mode: standalone)')?.matches || /** @type {any} */ (navigator).standalone === true;
 
   return [
     ['URL', location.href],

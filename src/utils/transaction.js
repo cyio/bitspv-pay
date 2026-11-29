@@ -6,6 +6,42 @@ import { broadcastTransaction, getSourceTransaction, fetchMinerFee } from './api
 
 const sourceTxCache = new Map();
 
+// ARC 广播成功响应的 message 形如 "RECEIVED …" / "SEEN_ON_NETWORK …" / "MINED …"，状态就在第一个词。
+const ARC_PENDING_STATUSES = new Set(['RECEIVED', 'SENT_TO_NETWORK', 'ANNOUNCED_TO_NETWORK', 'ACCEPTED_BY_NETWORK', 'PENDING_RETRY', 'UNKNOWN']);
+const ARC_SEEN_STATUSES = new Set(['SEEN_ON_NETWORK', 'SEEN_MULTIPLE_NODES', 'STORED', 'SUCCESS']);
+const ARC_MINED_STATUSES = new Set(['MINED', 'IMMUTABLE']);
+
+/**
+ * 从 ARC 广播结果 message 的第一个词解析状态，归一成 pending / seen / mined 三档。
+ * 大小写不敏感；message 为空、非字符串或不在名单里时返回 undefined。
+ * @param {unknown} message
+ * @returns {'pending' | 'seen' | 'mined' | undefined}
+ */
+const parseArcBroadcastStatus = (message) => {
+    if (typeof message !== 'string') return undefined;
+    const firstWord = message.trim().split(/\s+/)[0];
+    if (!firstWord) return undefined;
+    const status = firstWord.toUpperCase();
+    if (ARC_PENDING_STATUSES.has(status)) return 'pending';
+    if (ARC_SEEN_STATUSES.has(status)) return 'seen';
+    if (ARC_MINED_STATUSES.has(status)) return 'mined';
+    return undefined;
+};
+
+/**
+ * @param {any[]} utxos
+ * @param {any[]} request
+ * @param {{
+ *   privateKey?: any,
+ *   dryRun?: boolean,
+ *   t: any,
+ *   pubKey?: any,
+ *   address?: any,
+ *   setStatus?: Function,
+ *   setStatusMessage?: Function,
+ *   addLog?: Function
+ * }} opts dryRun 估算时不需要 privateKey（内部会用 mock key），故标为可选。
+ */
 export const processRefund = async (utxos, request, { privateKey, dryRun = false, t, pubKey, address, setStatus, setStatusMessage, addLog }) => {
     if (!request || !Array.isArray(request) || request.length === 0) {
         const msg = 'Payment details are missing or invalid.';
@@ -184,7 +220,9 @@ export const processRefund = async (utxos, request, { privateKey, dryRun = false
         await tx.sign();
 
         if (addLog) addLog('Broadcasting transaction...', 'info');
-        const broadcastResult = await tx.broadcast();
+        // SDK 声明的 BroadcastResponse | BroadcastFailure 联合与实际使用方式不完全匹配：
+        // 下游会同时读 competingTxs / error / message / status，用 JSDoc 断言放宽类型。
+        const broadcastResult = /** @type {any} */ (await tx.broadcast());
 
         if (broadcastResult.status === 'success' && broadcastResult.txid) {
             if (addLog) addLog(`Transaction broadcast successful! TXID: ${broadcastResult.txid}`, 'success');
@@ -197,7 +235,8 @@ export const processRefund = async (utxos, request, { privateKey, dryRun = false
                             sender: `${walletName} - ${address.substring(0, 4)}...${address.substring(address.length - 4)}`,
                             note: `P2P tx from ${walletName}`
                         };
-                        await client.sendTransactionP2P(ref.paymail, tx.toHex(), ref.reference, metadata);
+                        // SDK 的 metadata 类型把 pubkey/signature 声明成必填，但这里只发 sender/note。
+                        await client.sendTransactionP2P(ref.paymail, tx.toHex(), ref.reference, /** @type {any} */ (metadata));
                         if (addLog) addLog(`Paymail P2P notification sent for ${ref.paymail}.`, 'success');
                     } catch (p2pError) {
                         console.error(`Failed to send P2P transaction to ${ref.paymail}:`, p2pError);
@@ -206,7 +245,8 @@ export const processRefund = async (utxos, request, { privateKey, dryRun = false
             }
             setStatus('completed');
             setStatusMessage(t('bsvPayment.statusMessages.processStatus.success'));
-            return { error: 0, txid: broadcastResult.txid };
+            const broadcastStatus = parseArcBroadcastStatus(broadcastResult.message);
+            return { error: 0, txid: broadcastResult.txid, ...(broadcastStatus ? { broadcastStatus } : {}) };
         } else {
             if (broadcastResult.competingTxs && broadcastResult.competingTxs.length > 0) {
                 const errorMessage = t('bsvPayment.statusMessages.errors.networkCongestion');
@@ -298,7 +338,8 @@ export const buildUnsignedTx = async (utxos, request, { address, addLog }) => {
                 await tx.fee(fee);
                 // Pre-fill empty unlockingScript to allow serialization without signing
                 tx.inputs.forEach(input => {
-                    input.unlockingScript = { toUint8Array: () => new Uint8Array(0) };
+                    // 预填一个空的 unlockingScript 只是为了让序列化通过，不是完整 SDK UnlockingScript。
+                    input.unlockingScript = /** @type {any} */ ({ toUint8Array: () => new Uint8Array(0) });
                 });
                 const unsignedTxHex = tx.toHex();
                 
@@ -372,17 +413,42 @@ export const signTransaction = async (signingRequest, privateKey) => {
  * 热端：广播已签名 tx hex。
  *
  * @param {string}   txHex
- * @param {Object}   opts
- * @param {string}   opts.address       发送方地址（仅用于 Paymail 元数据）
+ * @param {Object}   [opts]
+ * @param {string}   [opts.address]     发送方地址（仅用于 Paymail 元数据）
  * @param {Array}    [opts.paymailRefs] Paymail P2P 通知列表 [{ paymail, reference }]
  * @param {Function} [opts.addLog]
- * @returns {Promise<{error: 0, txid: string} | {error: string, message: string}>}
+ * @param {Function} [opts.onPaymailWarning]
+ * @param {Array}    [opts.utxos]       来自 signingRequest 的 utxos，广播前给输入挂回 sourceTransaction 以走 EF 序列化
+ * @returns {Promise<{error: 0, txid: string, broadcastStatus?: 'pending' | 'seen' | 'mined'} | {error: string, message: string}>}
  */
-export const broadcastSignedTx = async (txHex, { address, paymailRefs = [], addLog, onPaymailWarning } = {}) => {
+export const broadcastSignedTx = async (txHex, { address, paymailRefs = [], addLog, onPaymailWarning, utxos = [] } = {}) => {
     try {
         const tx = Transaction.fromHex(txHex);
+
+        // 回程 QR 只带 txHex，fromHex 后输入丢失 sourceTransaction。
+        // 用热端内存里的 signingRequest.utxos 重建 stubTx 挂回去，SDK 的 ARC broadcaster
+        // 会优先调用 toHexEF() 提交 EF，而不是回落到裸 hex。
+        // 数量不匹配或 vout 非法时整体跳过，保持原来的裸 hex 广播行为，不抛错。
+        if (Array.isArray(utxos) && utxos.length > 0 && utxos.length === tx.inputs.length
+            && utxos.every(u => u && Number.isInteger(u.vout) && u.vout >= 0)) {
+            try {
+                const stubs = utxos.map((utxo) => {
+                    const lockingScript = Script.fromHex(utxo.lockingScript);
+                    const stubTx = new Transaction();
+                    stubTx.outputs = Array(utxo.vout + 1).fill(null);
+                    stubTx.outputs[utxo.vout] = { satoshis: Number(utxo.satoshis), lockingScript };
+                    return stubTx;
+                });
+                stubs.forEach((stubTx, i) => { tx.inputs[i].sourceTransaction = stubTx; });
+            } catch (e) {
+                // 重建失败保持原行为（裸 hex 广播），不影响气隙回程流程。
+                console.warn('Failed to restore source transactions for EF broadcast:', e);
+            }
+        }
+
         if (addLog) addLog('Broadcasting signed transaction...', 'info');
-        const broadcastResult = await tx.broadcast();
+        // 同 processRefund：SDK 联合类型与实际字段访问不一致，用 JSDoc 断言放宽。
+        const broadcastResult = /** @type {any} */ (await tx.broadcast());
 
         if (broadcastResult.status === 'success' && broadcastResult.txid) {
             if (addLog) addLog(`Broadcast successful! TXID: ${broadcastResult.txid}`, 'success');
@@ -403,7 +469,7 @@ export const broadcastSignedTx = async (txHex, { address, paymailRefs = [], addL
                                 sender: `${walletName} - ${address.substring(0, 4)}...${address.substring(address.length - 4)}`,
                                 note: `P2P tx from ${walletName}`,
                             };
-                            await client.sendTransactionP2P(ref.paymail, txHex, ref.reference, metadata);
+                            await client.sendTransactionP2P(ref.paymail, txHex, ref.reference, /** @type {any} */ (metadata));
                             if (addLog) addLog(`Paymail P2P notification sent for ${ref.paymail}.`, 'success');
                         } catch (e) {
                             if (addLog) addLog(`Paymail P2P notification failed for ${ref.paymail} (non-fatal): ${e.message}`, 'warn');
@@ -414,7 +480,8 @@ export const broadcastSignedTx = async (txHex, { address, paymailRefs = [], addL
                 })();
             }
 
-            return { error: 0, txid: broadcastResult.txid };
+            const broadcastStatus = parseArcBroadcastStatus(broadcastResult.message);
+            return { error: 0, txid: broadcastResult.txid, ...(broadcastStatus ? { broadcastStatus } : {}) };
         } else {
             const errorMessage = broadcastResult.error || broadcastResult.message || broadcastResult.status || 'Unknown broadcast error';
             return { error: 'broadcast-failed', message: `Broadcast failed: ${errorMessage}` };

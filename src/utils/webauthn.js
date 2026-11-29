@@ -2,7 +2,7 @@
 
 /**
  * Converts an ArrayBuffer to a Base64URL-encoded string.
- * @param {ArrayBuffer} buffer The ArrayBuffer to convert.
+ * @param {ArrayBuffer | Uint8Array} buffer The buffer to convert.
  * @returns {string} The Base64URL-encoded string.
  */
 export function arrayBufferToBase64Url(buffer) {
@@ -31,7 +31,7 @@ export function base64UrlToArrayBuffer(base64Url) {
 /**
  * Derives an encryption key from a PIN using PBKDF2.
  * @param {string} pin The user's PIN.
- * @param {ArrayBuffer} salt The salt for PBKDF2.
+ * @param {ArrayBuffer | Uint8Array} salt The salt for PBKDF2.
  * @returns {Promise<CryptoKey>} The derived CryptoKey for AES-GCM.
  */
 async function deriveKeyFromPin(pin, salt) {
@@ -46,7 +46,8 @@ async function deriveKeyFromPin(pin, salt) {
   return crypto.subtle.deriveKey(
     {
       name: 'PBKDF2',
-      salt: salt,
+      // Uint8Array<ArrayBufferLike> 与 DOM BufferSource 的泛型声明有摩擦；字节内容完全不变。
+      salt: /** @type {any} */ (salt),
       iterations: 100000,
       hash: 'SHA-256',
     },
@@ -130,7 +131,9 @@ export async function registerPasskey(username, displayName) {
     const isAndroidChrome = navigator.userAgent.includes('Android') && 
                           navigator.userAgent.includes('Chrome');
 
-    const publicKeyCredentialCreationOptions = {
+    // WebAuthn DOM 类型对 attestation / challenge 等字段声明较窄；这里只补 JSDoc 断言，
+    // 运行时的字节处理完全不变。
+    const publicKeyCredentialCreationOptions = /** @type {any} */ ({
       challenge: challenge,
       rp: {
         name: 'BitSPV Pay',
@@ -151,14 +154,14 @@ export async function registerPasskey(username, displayName) {
       transports: isAndroidChrome ? ['internal', 'hybrid'] : undefined,
       timeout: 60000,
       attestation: 'none',
-    };
+    });
 
     const credential = await navigator.credentials.create({
       publicKey: publicKeyCredentialCreationOptions,
     });
 
     if (credential) {
-      return credential;
+      return /** @type {PublicKeyCredential} */ (credential);
     }
     return null;
   } catch (error) {
@@ -171,7 +174,9 @@ export async function registerPasskey(username, displayName) {
       timestamp: new Date().toISOString()
     };
     console.error('Passkey registration failed:', errorInfo);
-    const enhancedError = new Error(`Passkey注册失败: ${error.message} (设备: ${errorInfo.isAndroid ? '安卓' : '其他'})`);
+    const enhancedError = /** @type {Error & {details?: any}} */ (
+      new Error(`Passkey注册失败: ${error.message} (设备: ${errorInfo.isAndroid ? '安卓' : '其他'})`)
+    );
     enhancedError.details = errorInfo;
     throw enhancedError;
   }
@@ -179,7 +184,7 @@ export async function registerPasskey(username, displayName) {
 
 /**
  * Authenticates with an existing Passkey.
- * @param {ArrayBuffer} credentialId The ID of the credential to authenticate with.
+ * @param {string} credentialIdB64Url Base64URL 编码的 credential ID。
  * @returns {Promise<PublicKeyCredential | null>} The authenticated PublicKeyCredential or null on error.
  */
 export async function authenticateWithPasskey(credentialIdB64Url) {
@@ -195,13 +200,13 @@ export async function authenticateWithPasskey(credentialIdB64Url) {
     }
 
 
-    const publicKeyCredentialRequestOptions = {
+    const publicKeyCredentialRequestOptions = /** @type {any} */ ({
       challenge: challenge,
       rpId: window.location.hostname,
       allowCredentials, // Optional: specify credentials if you know them
       userVerification: 'preferred', // 'required', 'preferred', or 'discouraged'
       timeout: 60000,
-    };
+    });
 
     const assertion = await navigator.credentials.get({
       publicKey: publicKeyCredentialRequestOptions,
@@ -212,7 +217,7 @@ export async function authenticateWithPasskey(credentialIdB64Url) {
       // assertion.rawId, assertion.response.authenticatorData,
       // assertion.response.clientDataJSON, and assertion.response.signature
       // to the server for verification.
-      return assertion;
+      return /** @type {PublicKeyCredential} */ (assertion);
     }
     return null;
   } catch (error) {
@@ -225,7 +230,9 @@ export async function authenticateWithPasskey(credentialIdB64Url) {
       timestamp: new Date().toISOString()
     };
     console.error('Passkey authentication failed:', errorInfo);
-    const enhancedError = new Error(`Passkey验证失败: ${error.message} (设备: ${errorInfo.isAndroid ? '安卓' : '其他'})`);
+    const enhancedError = /** @type {Error & {details?: any}} */ (
+      new Error(`Passkey验证失败: ${error.message} (设备: ${errorInfo.isAndroid ? '安卓' : '其他'})`)
+    );
     enhancedError.details = errorInfo;
     throw enhancedError;
   }

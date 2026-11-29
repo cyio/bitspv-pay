@@ -1,7 +1,20 @@
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 import { logSecurityAudit } from '../utils/runtimeDiagnostics';
 
-const LogContext = createContext();
+/**
+ * @typedef {Object} LogContextValue
+ * @property {any[]} logs
+ * @property {(...args: any[]) => void} addLog
+ * @property {() => void} clearLogs
+ * @property {boolean} isConsoleVisible
+ * @property {() => void} toggleConsole
+ */
+
+// @types/react 19 的 createContext 要求默认值参数。这里用 JSDoc 断言让 0 参数调用
+// 通过检查；运行时仍然是不带默认值调用，context 默认值依然是 undefined，行为不变。
+const LogContext = /** @type {import('react').Context<LogContextValue | null>} */ (
+  /** @type {any} */ (createContext)()
+);
 
 export const LogProvider = ({ children }) => {
   const [logs, setLogs] = useState([]);
@@ -36,6 +49,7 @@ export const LogProvider = ({ children }) => {
   );
 };
 
+/** @returns {LogContextValue} */
 export const useLog = () => {
   const context = useContext(LogContext);
   if (!context) {
