@@ -469,6 +469,8 @@ export default {
     title: 'Transaction History',
     loading: 'Loading transactions...',
     error: 'Error fetching transactions',
+    errorProvider: 'Provider',
+    errorReason: 'Reason',
     noRecords: 'No transaction records found.',
     txid: 'TxID',
     copy: 'Copy',

@@ -14,7 +14,7 @@ const PaymentAbout = ({ show, onClose }) => {
 
   return (
     <Dialog open={show} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent mobileFull>
+      <DialogContent mobileSheet>
         <DialogHeader className="px-5 pt-4 sm:p-0">
           <DialogTitle>{t('paymentAbout.title')}</DialogTitle>
         </DialogHeader>

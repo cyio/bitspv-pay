@@ -464,7 +464,15 @@ async function fetchTransactionDetailsBatch(txids) {
     return results.filter(result => result !== null);
   } catch (error) {
     console.error('Error fetching transaction details in batch:', error);
-    throw error;
+    if (error && typeof error === 'object' && error.provider) throw error;
+    throw Object.assign(
+      new Error(`Failed to fetch transaction details (${endpoint.url(txids[0])}): ${error?.message || error}`),
+      {
+        provider: provider?.name || 'whatsOnChain',
+        url: endpoint.url(txids[0]),
+        reason: error?.message || String(error),
+      }
+    );
   }
 }
 
@@ -651,6 +659,7 @@ async function fetchAddressTransactions(address) {
   };
 
   const currentApi = historyApiEndpoints[provider.name] || Object.values(historyApiEndpoints)[0];
+  const actualProviderName = historyApiEndpoints[provider.name] ? provider.name : Object.keys(historyApiEndpoints)[0];
 
   const startTime = Date.now();
   try {
@@ -672,8 +681,17 @@ async function fetchAddressTransactions(address) {
         }. Data: ${errorDetail}. Updating health.`
       );
       updateProviderHealth(provider.name, false, latency);
-      throw new Error(
-        `Failed to fetch address transactions from ${provider.name} [${response.status}] ${currentApi.url}: ${response.statusText} ${errorDetail}`
+      throw Object.assign(
+        new Error(
+          `Failed to fetch address transactions from ${provider.name} [${response.status}] ${currentApi.url}: ${response.statusText} ${errorDetail}`
+        ),
+        {
+          provider: actualProviderName,
+          url: currentApi.url,
+          status: response.status,
+          statusText: response.statusText,
+          reason: [response.statusText, errorDetail].filter(Boolean).join(' '),
+        }
       );
     }
 
@@ -698,7 +716,11 @@ async function fetchAddressTransactions(address) {
     if (error.message.includes(url)) {
       throw error;
     }
-    throw new Error(`Failed to fetch address transactions (${url}): ${error.message}`);
+    throw Object.assign(new Error(`Failed to fetch address transactions (${url}): ${error.message}`), {
+      provider: actualProviderName,
+      url,
+      reason: error.message,
+    });
   }
 }
 

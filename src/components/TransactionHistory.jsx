@@ -60,16 +60,34 @@ const TransactionHistory = ({ address, pubKey, privacyMode = false }) => {
       )}
 
       {error && (
-        <div className="py-8 text-center text-[var(--danger)]">
-          <p>
-            {t('transactionHistory.error')}: {error.message}
+        <div className="py-6">
+          <p className="text-center font-medium text-[var(--danger)]">
+            {t('transactionHistory.error')}
           </p>
-          <button
-            onClick={fetchTransactions}
-            className="mt-3 rounded-[var(--radius)] border border-border px-3 py-1.5 text-sm text-foreground hover:bg-muted"
-          >
-            {t('transactionHistory.retry')}
-          </button>
+          <div className="mt-3 rounded-[var(--radius)] border border-border bg-muted p-3 text-left text-xs leading-5 text-muted-foreground">
+            <div>
+              <span className="text-foreground">{t('transactionHistory.errorProvider')}</span>
+              <span className="ml-1 font-mono">{error.provider || '—'}</span>
+            </div>
+            {error.url && (
+              <div className="mt-1 break-all font-mono text-[11px] leading-4">{error.url}</div>
+            )}
+            <div className="mt-1 break-all">
+              <span className="text-foreground">{t('transactionHistory.errorReason')}</span>
+              <span className="ml-1">
+                {error.status ? `HTTP ${error.status}${error.statusText ? ` ${error.statusText}` : ''} · ` : ''}
+                {error.reason || error.message}
+              </span>
+            </div>
+          </div>
+          <div className="mt-4 text-center">
+            <button
+              onClick={fetchTransactions}
+              className="rounded-[var(--radius)] border border-border px-3 py-1.5 text-sm text-foreground hover:bg-muted"
+            >
+              {t('transactionHistory.retry')}
+            </button>
+          </div>
         </div>
       )}
 

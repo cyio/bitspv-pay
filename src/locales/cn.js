@@ -442,6 +442,8 @@ export default {
     title: '交易记录',
     loading: '正在加载交易记录...',
     error: '加载交易记录失败',
+    errorProvider: 'API 提供商',
+    errorReason: '原因',
     noRecords: '暂无交易记录',
     txid: '交易ID',
     copy: '复制',
