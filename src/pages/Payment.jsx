@@ -328,7 +328,7 @@ function WalletUI() {
       <div className="min-h-dvh bg-background">
         <div className="mx-auto flex min-h-dvh w-full max-w-[640px] flex-col border-border bg-card sm:border-x">
           <header className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
-            <div>
+            <div className="min-w-0">
               <h1 className="text-[15px] leading-5 text-foreground">
                 {/* 品牌字标：BitSPV 600 + 产品名 400，同字号、不加分隔符、不用主题色。
                     点击回主站是品牌 header 的规则；离线单文件没有站点可回，故不挂链接。 */}
@@ -348,7 +348,10 @@ function WalletUI() {
                   </a>
                 )}
               </h1>
-              <p className="mt-0.5 text-[12px] leading-[17px] text-muted-foreground">
+              <p
+                className="mt-0.5 truncate text-[12px] leading-[17px] text-muted-foreground"
+                title={t('bsvPayment.tagline')}
+              >
                 {t('bsvPayment.tagline')}
               </p>
             </div>
@@ -357,7 +360,7 @@ function WalletUI() {
                 onClick={() => setShowAboutModal(true)}
                 title={t('paymentAbout.title')}
                 aria-label={t('paymentAbout.title')}
-                className="flex h-10 w-10 items-center justify-center rounded-[var(--radius)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="flex h-9 w-9 items-center justify-center rounded-[var(--radius)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:h-10 sm:w-10"
               >
                 <Info className="h-5 w-5" />
               </button>
@@ -365,7 +368,7 @@ function WalletUI() {
                 onClick={() => setIsDonationModalVisible(true)}
                 title={t('donation.title')}
                 aria-label={t('donation.title')}
-                className="flex h-10 w-10 items-center justify-center rounded-[var(--radius)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="flex h-9 w-9 items-center justify-center rounded-[var(--radius)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:h-10 sm:w-10"
               >
                 <Coffee className="h-5 w-5" />
               </button>
@@ -373,7 +376,7 @@ function WalletUI() {
                 onClick={() => setShowHistoryModal(true)}
                 title={t('transactionHistory.title')}
                 aria-label={t('transactionHistory.title')}
-                className="flex h-10 w-10 items-center justify-center rounded-[var(--radius)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="flex h-9 w-9 items-center justify-center rounded-[var(--radius)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:h-10 sm:w-10"
               >
                 <History className="h-5 w-5" />
               </button>
@@ -381,7 +384,7 @@ function WalletUI() {
                 onClick={() => setShowSettingsModal(true)}
                 title={t('bsvPayment.settings.title')}
                 aria-label={t('bsvPayment.settings.title')}
-                className="flex h-10 w-10 items-center justify-center rounded-[var(--radius)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="flex h-9 w-9 items-center justify-center rounded-[var(--radius)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:h-10 sm:w-10"
               >
                 <Settings className="h-5 w-5" />
               </button>
@@ -571,8 +574,8 @@ function WalletUI() {
             open={showHistoryModal}
             onOpenChange={open => !open && setShowHistoryModal(false)}
           >
-            <DialogContent className="max-w-xl">
-              <DialogHeader>
+            <DialogContent mobileFull className="sm:max-w-xl">
+              <DialogHeader className="px-5 pt-4 sm:p-0">
                 <DialogTitle>{t('transactionHistory.title')}</DialogTitle>
               </DialogHeader>
               <TransactionHistory address={address} pubKey={pubKey} privacyMode={privacyMode} />

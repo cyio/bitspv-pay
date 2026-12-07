@@ -22,7 +22,7 @@ const WHATS_ON_CHAIN_EXCHANGE_RATE_API = `${WOC_API_BASE}/v1/bsv/main/exchangera
 
 
 /**
- * Fetches the current BSV exchange rate from WhatsOnChain.
+ * Fetches the current BSV exchange rate from BananaBlocks.
  * @returns {Promise<Object>} The exchange rate data.
  */
 async function getExchangeRate() {

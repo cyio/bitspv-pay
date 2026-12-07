@@ -58,23 +58,26 @@ const WalletInfo = ({
           </span>
         ) : (
           <span className="text-center" role="status">
-            {t('bsvPayment.balanceLabel')}:
-            <span className="font-semibold">
-              {privacyMode ? (
-                // 隐私模式：余额与法币估值一起打码，读屏器读「已隐藏」。
-                <span role="img" aria-label={t('bsvPayment.settings.hidden')}>••••</span>
-              ) : (
-                <>
-                  {formatBsvBalance(walletBalance.total)} BSV
-                  {rate && (
-                    <span className="font-normal">
-                      {' '}
-                      (${formatFiatAmount(convertSatoshisToFiat(walletBalance.total, rate))})
-                    </span>
-                  )}
-                </>
-              )}
-            </span>
+            {privacyMode ? (
+              // 隐私模式：余额与法币估值一起打码，读屏器读「已隐藏」。
+              <span
+                className="text-lg font-semibold"
+                role="img"
+                aria-label={t('bsvPayment.settings.hidden')}
+              >
+                ••••
+              </span>
+            ) : (
+              <span className="text-lg font-semibold">
+                {formatBsvBalance(walletBalance.total)}
+                <span className="ml-1 text-sm font-normal text-muted-foreground">BSV</span>
+                {rate && (
+                  <span className="ml-1.5 text-sm font-normal text-muted-foreground">
+                    (${formatFiatAmount(convertSatoshisToFiat(walletBalance.total, rate))})
+                  </span>
+                )}
+              </span>
+            )}
             {!privacyMode && unconfirmed > 0 && (
               <span className="ml-2 text-[11px] text-[var(--warn)]">
                 {t('bsvPayment.balanceUnconfirmed', {

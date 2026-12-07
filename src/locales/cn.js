@@ -35,7 +35,6 @@ export default {
       copied: '已复制',
       copyFailed: '复制失败',
       pkNotFound: '未找到私钥',
-      oldWalletWarning: '旧版钱包用户请尽快备份并在新域名导入，继续使用。',
       feeCalculationFailed: '手续费计算失败',
       dryRunFailed: '预处理失败',
       invalidRequest: '无效的支付请求',
@@ -302,7 +301,6 @@ export default {
       emptyError: '请粘贴 WIF 私钥或加密备份 JSON。',
     },
     qrCode: '支付二维码',
-    balanceLabel: '余额',
     balanceUnavailable: '余额读取失败，请检查网络后刷新。',
     balanceUnconfirmed: '（{{amount}} BSV 待确认）',
     receive: {
@@ -442,7 +440,6 @@ export default {
   transactionHistory: {
     // 新增：交易历史记录模块
     title: '交易记录',
-    smallTitle: '最近',
     loading: '正在加载交易记录...',
     error: '加载交易记录失败',
     noRecords: '暂无交易记录',
@@ -459,20 +456,10 @@ export default {
     sent: '支出',
     retry: '重试',
     unconfirmed: '待确认',
-    loadedCount: '已加载 {{count}} 条',
     allLoaded: '已加载全部',
     internalTransfer: '内部转账',
   },
 
-  donationModal: {
-    title: '打赏一杯咖啡',
-    message: '如果此工具对你有用，请考虑打赏一杯咖啡以支持开发者。',
-    qrLoading: '二维码加载中...',
-    copyButton: '复制地址',
-    copiedButton: '已复制!',
-    supportLinkText: '支持与联系',
-    copyError: '复制失败，请手动复制。',
-  },
   paymentAbout: {
     title: '关于',
     description:

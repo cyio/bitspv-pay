@@ -37,8 +37,6 @@ export default {
       copyFailed: 'Failed to copy',
       pkNotFound: 'Private key not found',
       feeCalculationFailed: 'Fee calculation failed',
-      oldWalletWarning:
-        'Old wallet users: please back up and import to the new domain to continue using.',
       dryRunFailed: 'Dry run failed',
       invalidRequest: 'Invalid payment request',
       missingParams: 'Missing payment parameters',
@@ -328,7 +326,6 @@ export default {
       emptyError: 'Please paste a WIF private key or encrypted backup JSON.',
     },
     qrCode: 'Payment QR Code',
-    balanceLabel: 'Balance',
     balanceUnavailable: 'Balance unavailable. Check your connection and refresh.',
     balanceUnconfirmed: '({{amount}} BSV pending)',
     receive: {
@@ -470,7 +467,6 @@ export default {
   },
   transactionHistory: {
     title: 'Transaction History',
-    smallTitle: 'Latest',
     loading: 'Loading transactions...',
     error: 'Error fetching transactions',
     noRecords: 'No transaction records found.',
@@ -485,20 +481,10 @@ export default {
     received: 'Received',
     sent: 'Sent',
     retry: 'Try again',
-    loadedCount: 'Loaded {{count}} items',
     allLoaded: 'All items loaded',
     internalTransfer: 'Internal Transfer',
   },
 
-  donationModal: {
-    title: 'Buy me a coffee',
-    message: 'Like this tool? Consider buying the developer a coffee to show your support!',
-    qrLoading: 'QR Code loading...',
-    copyButton: 'Copy Address',
-    copiedButton: 'Copied!',
-    supportLinkText: 'Support & Contact',
-    copyError: 'Failed to copy. Please copy manually.',
-  },
   paymentAbout: {
     title: 'About',
     description:

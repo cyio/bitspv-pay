@@ -51,16 +51,7 @@ const TransactionHistory = ({ address, pubKey, privacyMode = false }) => {
   };
 
   return (
-    <div>
-      <div className="mb-2 flex items-baseline font-bold text-foreground">
-        <span>{t('transactionHistory.smallTitle')}</span>
-        {!isLoading && transactions.length > 0 && (
-          <span className="ml-2 text-sm font-normal text-muted-foreground">
-            {t('transactionHistory.loadedCount', { count: transactions.length })}
-          </span>
-        )}
-      </div>
-
+    <div className="flex min-h-0 flex-1 flex-col px-5 pb-4 sm:p-0">
       {isLoading && (
         <div className="flex items-center justify-center py-8" role="status">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
@@ -90,21 +81,22 @@ const TransactionHistory = ({ address, pubKey, privacyMode = false }) => {
 
       {transactions.length > 0 && (
         <>
-          <ul className="max-h-[60vh] space-y-3 overflow-y-auto">
+          <ul className="flex-1 min-h-0 space-y-3 overflow-y-auto sm:max-h-[60vh]">
             {transactions.map(tx => (
               <li
                 key={tx.txid}
-                className="flex flex-col rounded-[var(--radius)] border border-border bg-muted p-3 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col rounded-[var(--radius)] border border-border bg-muted p-3 sm:flex-row sm:items-center"
               >
                 <div className="mb-2 flex flex-1 flex-col sm:mb-0">
                   <div className="mb-1 flex items-center justify-between gap-2">
                     {tx.type === 'data/internal' ? (
-                      <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                      <span className="min-w-0 rounded border border-border bg-background px-1.5 py-0.5 text-xs text-muted-foreground">
                         {t('transactionHistory.internalTransfer')}
                       </span>
                     ) : (
                       <span
-                        className={`text-lg font-bold ${
+                        title={(tx.type === 'income' ? '+' : '-') + formatAmount(tx.amount) + ' BSV'}
+                        className={`min-w-0 flex-1 truncate text-lg font-bold ${
                           tx.type === 'income'
                             ? 'text-[var(--seal-text)]'
                             : 'text-[var(--danger)]'
@@ -128,11 +120,11 @@ const TransactionHistory = ({ address, pubKey, privacyMode = false }) => {
                         <span className="ml-1 text-xs font-normal">BSV</span>
                       </span>
                     )}
-                    <span className="shrink-0 text-sm text-muted-foreground">
+                    <span className="shrink-0 whitespace-nowrap tabular-nums text-sm text-muted-foreground">
                       {formatDate(tx.time)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-end gap-1 text-xs text-muted-foreground">
+                  <div className="flex items-center justify-between gap-1 text-xs text-muted-foreground">
                     {tx.status === 'confirmed' ? (
                       <span className="rounded border border-[var(--seal-border)] bg-[var(--seal-soft)] px-1 text-[10px] text-[var(--seal-text)]">
                         {t('transactionHistory.confirmed')}
@@ -142,34 +134,36 @@ const TransactionHistory = ({ address, pubKey, privacyMode = false }) => {
                         {t('transactionHistory.unconfirmed')}
                       </span>
                     )}
-                    <a
-                      href={getTxExplorerUrl(tx.txid)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline hover:text-primary"
-                      title={tx.txid}
-                    >
-                      {truncate(tx.txid, 6, 6)}
-                    </a>
-                    <button
-                      onClick={() => copyTxid(tx.txid)}
-                      title={copyStatus[tx.txid] ? t('transactionHistory.copied') : t('transactionHistory.copy')}
-                      aria-label={copyStatus[tx.txid] ? t('transactionHistory.copied') : t('transactionHistory.copy')}
-                      className="flex h-9 w-9 items-center justify-center rounded-[var(--radius)] transition-colors hover:bg-background/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    >
-                      {copyStatus[tx.txid] ? (
-                        <Check size={16} className="text-primary" />
-                      ) : (
-                        <Copy size={16} />
-                      )}
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <a
+                        href={getTxExplorerUrl(tx.txid)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline hover:text-primary"
+                        title={tx.txid}
+                      >
+                        {truncate(tx.txid, 6, 6)}
+                      </a>
+                      <button
+                        onClick={() => copyTxid(tx.txid)}
+                        title={copyStatus[tx.txid] ? t('transactionHistory.copied') : t('transactionHistory.copy')}
+                        aria-label={copyStatus[tx.txid] ? t('transactionHistory.copied') : t('transactionHistory.copy')}
+                        className="flex h-9 w-9 items-center justify-center rounded-[var(--radius)] transition-colors hover:bg-background/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      >
+                        {copyStatus[tx.txid] ? (
+                          <Check size={16} className="text-primary" />
+                        ) : (
+                          <Copy size={16} />
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </li>
             ))}
           </ul>
 
-          <div className="mt-4 flex justify-center">
+          <div className="mt-4 flex shrink-0 justify-center">
             {hasMore ? (
               <button
                 onClick={loadMoreTransactions}
