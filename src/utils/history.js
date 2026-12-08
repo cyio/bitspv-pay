@@ -56,6 +56,19 @@ function getPublicKeyFromScriptSig(scriptSigHex) {
 }
 
 /**
+ * Derives the base58 address controlled by a public key.
+ * @param {string} pubKeyHex - Compressed or uncompressed public key hex.
+ * @returns {string|null} The address, or null if the key cannot be parsed.
+ */
+function getAddressFromPublicKey(pubKeyHex) {
+  try {
+    return PublicKey.fromString(pubKeyHex).toAddress();
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Formats a single detailed transaction object.
  * @param {Object} tx - The detailed transaction object from the API.
  * @param {string} currentPubKeyHex - The hex string of the current wallet's public key.
@@ -79,7 +92,13 @@ export function formatSingleTransaction(tx, currentPubKeyHex, currentWalletAddre
     const inputValue = Math.round((input.value || 0) * 100000000);
     totalValueIn += inputValue;
     const inputPubKey = getPublicKeyFromScriptSig(input.scriptSig?.hex);
-    if (inputPubKey && inputPubKey === currentPubKeyHex) {
+    // 观察钱包没有公钥：用输入地址判断是否在花钱。地址优先取 provider 给的，
+    // 否则从 scriptSig 里的公钥推导（P2PKH 输入两者应一致）。
+    const inputAddress = input.address || (inputPubKey ? getAddressFromPublicKey(inputPubKey) : null);
+    const isOurInput =
+      (inputPubKey && inputPubKey === currentPubKeyHex) ||
+      (inputAddress && inputAddress === currentWalletAddress);
+    if (isOurInput) {
       isSpending = true;
       ourValueIn += inputValue;
     }

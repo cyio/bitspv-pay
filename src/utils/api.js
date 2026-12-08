@@ -407,6 +407,7 @@ async function fetchTransactionDetailsBatch(txids) {
         vin: (tx.inputs || []).map(inp => ({
           scriptSig: { hex: inp.script_sig || '' },
           value: (inp.value || 0) / 1e8,
+          address: inp.address || null,
         })),
         vout: (tx.outputs || []).map(out => ({
           value: (out.value || 0) / 1e8,
