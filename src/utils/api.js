@@ -3,6 +3,7 @@ import { updateProviderHealth, getRecommendedProvider } from './apiProviderHealt
 
 const WOC_API_BASE = import.meta.env.PROD ? 'https://api.whatsonchain.com' : '/whatsonchain';
 const BANANABLOCKS_API_BASE = 'https://bananablocks.com/api/v1';
+const BANANABLOCKS_WOC_API_BASE = `${BANANABLOCKS_API_BASE}/bsv/main`;
 
 const WHATS_ON_CHAIN_API = `${WOC_API_BASE}/v1/bsv/main/tx/raw`;
 const BITAILS_BROADCAST_API = 'https://api.bitails.io/tx/broadcast';
@@ -597,22 +598,16 @@ const fetchMinerFee = async () => {
 };
 
 /**
- * Attempts to fetch the transaction history for an address from available providers.
+ * Fetches the full transaction history for an address from WhatsOnChain's bulk endpoint.
+ * Note: WhatsOnChain has no cursor here, so this always restarts from the newest page.
  * @param {string} address - The address to query.
  * @returns {Promise<Array>} A formatted array of transaction records.
- * @throws {Error} If all sources fail.
+ * @throws {Error} If the request fails.
  */
-async function fetchAddressTransactions(address) {
-  const provider = getRecommendedProvider();
-  if (!provider) {
-    throw new Error(
-      `No healthy service provider available for address transaction history check for address: ${address}`
-    );
-  }
+async function fetchAddressTransactionsFromWoC(address) {
+  const provider = { name: 'whatsOnChain' };
 
   const historyApiEndpoints = {
-    // bananablocks /txs uses cursor pagination (oldest→newest), no way to fetch
-    // newest-first without knowing total count. Disabled until API supports it.
     whatsOnChain: {
       url: WHATS_ON_CHAIN_ADDRESS_HISTORY_API,
       method: 'POST',
@@ -642,24 +637,10 @@ async function fetchAddressTransactions(address) {
         return [...unconfirmed, ...confirmed];
       },
     },
-    // TODO: Implement and enable Bitails as a provider for transaction history
-    // bitails: {
-    //   // The API path for Bitails address transaction history might need adjustment based on the actual endpoint.
-    //   // Assuming Bitails has an endpoint like /address/{address}/transactions
-    //   url: `${BITAILS_ADDRESS_BALANCE_API}/${address}/transactions`,
-    //   transform: data => data.transactions.map(tx => ({
-    //     txid: tx.txid,
-    //     height: tx.block_height,
-    //     time: tx.time,
-    //     // Bitails might provide more detailed input/output information, which can be useful for determining income/expense.
-    //     inputs: tx.inputs,
-    //     outputs: tx.outputs,
-    //   })),
-    // },
   };
 
-  const currentApi = historyApiEndpoints[provider.name] || Object.values(historyApiEndpoints)[0];
-  const actualProviderName = historyApiEndpoints[provider.name] ? provider.name : Object.keys(historyApiEndpoints)[0];
+  const currentApi = historyApiEndpoints.whatsOnChain;
+  const actualProviderName = 'whatsOnChain';
 
   const startTime = Date.now();
   try {
@@ -722,6 +703,143 @@ async function fetchAddressTransactions(address) {
       reason: error.message,
     });
   }
+}
+
+/**
+ * Fetches one page of an address's transaction history from BananaBlocks'
+ * WhatsonChain-compatible API, newest first. The first page also merges the
+ * unconfirmed history.
+ *
+ * Why not the native `/address/{address}/txs`? It pages oldest→newest only,
+ * with no way to jump to the newest page.
+ *
+ * @param {string} address - The address to query.
+ * @param {{ token?: string|null }} [options] - Cursor returned by the previous page.
+ * @returns {Promise<{ transactions: Array, nextToken: string|null }>}
+ * @throws {Error} If the request fails.
+ */
+async function fetchAddressTransactionsFromBanana(address, { token } = {}) {
+  const params = new URLSearchParams({ limit: '100' });
+  if (token) params.set('token', token);
+  const historyUrl = `${BANANABLOCKS_WOC_API_BASE}/address/${address}/history?${params}`;
+  const unconfirmedUrl = `${BANANABLOCKS_WOC_API_BASE}/address/${address}/unconfirmed/history`;
+
+  const startTime = Date.now();
+  try {
+    const [historyResponse, unconfirmedResponse] = await Promise.all([
+      fetch(historyUrl),
+      // Unconfirmed history only belongs at the top of the list, so only ask once.
+      token ? Promise.resolve(null) : fetch(unconfirmedUrl),
+    ]);
+    const latency = Date.now() - startTime;
+
+    if (!historyResponse.ok) {
+      const errorDetail = await historyResponse.text().catch(() => '');
+      updateProviderHealth('bananablocks', false, latency);
+      throw Object.assign(
+        new Error(
+          `Failed to fetch address transactions from bananablocks [${historyResponse.status}] ${historyUrl}: ${historyResponse.statusText} ${errorDetail}`
+        ),
+        {
+          provider: 'bananablocks',
+          url: historyUrl,
+          status: historyResponse.status,
+          statusText: historyResponse.statusText,
+          reason: [historyResponse.statusText, errorDetail].filter(Boolean).join(' '),
+        }
+      );
+    }
+
+    const confirmed = await historyResponse.json();
+    if (!Array.isArray(confirmed)) {
+      throw new Error('Received unexpected data format from API: Transactions should be an array');
+    }
+
+    let unconfirmed = [];
+    if (unconfirmedResponse) {
+      if (unconfirmedResponse.ok) {
+        const data = await unconfirmedResponse.json();
+        // 200 with a non-empty `error` (e.g. mempool tracker warming up) is not fatal:
+        // confirmed history is still usable.
+        if (data.error) {
+          console.warn('BananaBlocks unconfirmed history:', data.error);
+        }
+        unconfirmed = (data.result || []).map(tx => ({
+          tx_hash: tx.tx_hash,
+          height: 0,
+          delta: null,
+        }));
+      } else {
+        console.warn(
+          `BananaBlocks unconfirmed history failed: ${unconfirmedResponse.status} ${unconfirmedResponse.statusText}`
+        );
+      }
+    }
+
+    updateProviderHealth('bananablocks', true, latency);
+    return {
+      transactions: [
+        ...unconfirmed,
+        ...confirmed.map(tx => ({ tx_hash: tx.tx_hash, height: tx.height ?? 0, delta: null })),
+      ],
+      nextToken:
+        historyResponse.headers.get('x-has-more') === 'true'
+          ? historyResponse.headers.get('x-next-cursor')
+          : null,
+    };
+  } catch (error) {
+    const latency = Date.now() - startTime;
+    console.error(`Error fetching address transactions from bananablocks (${historyUrl}):`, error);
+    // Only count failures we did not already record above.
+    if (!error.url) {
+      updateProviderHealth('bananablocks', false, latency);
+    }
+    if (error.url) {
+      throw error;
+    }
+    throw Object.assign(new Error(`Failed to fetch address transactions (${historyUrl}): ${error.message}`), {
+      provider: 'bananablocks',
+      url: historyUrl,
+      reason: error.message,
+    });
+  }
+}
+
+/**
+ * Fetches address transaction history as pages, preferring the selected provider.
+ * Returns `{ transactions, nextToken }`; pass `nextToken` back to continue.
+ * WhatsOnChain has no cursor, so it only serves the first page (full history).
+ *
+ * @param {string} address - The address to query.
+ * @param {{ token?: string|null }} [options] - Cursor returned by the previous page.
+ * @returns {Promise<{ transactions: Array, nextToken: string|null }>}
+ * @throws {Error} If all sources fail.
+ */
+async function fetchAddressTransactions(address, { token } = {}) {
+  const provider = getRecommendedProvider();
+  const preferWhatsOnChain = provider?.name === 'whatsOnChain';
+  const sourceOrder = preferWhatsOnChain
+    ? ['whatsOnChain', 'bananablocks']
+    : ['bananablocks', 'whatsOnChain'];
+
+  let lastError;
+  for (const source of sourceOrder) {
+    // WhatsOnChain always restarts from the newest page; it cannot continue a cursor.
+    if (source === 'whatsOnChain' && token) continue;
+
+    try {
+      if (source === 'bananablocks') {
+        return await fetchAddressTransactionsFromBanana(address, { token });
+      }
+      const transactions = await fetchAddressTransactionsFromWoC(address);
+      return { transactions, nextToken: null };
+    } catch (error) {
+      console.warn(`Address history source ${source} failed, trying next:`, error);
+      lastError = error;
+    }
+  }
+
+  throw lastError || new Error(`No source available for address transaction history: ${address}`);
 }
 
 
