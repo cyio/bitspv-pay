@@ -182,12 +182,6 @@ const WalletManager = ({
         cancelText: t('bsvPayment.importConfirmation.cancelButton')
       });
       if (!confirmed) {
-        await showDialog({
-          title: t('bsvPayment.importDialog.title'),
-          message: t('bsvPayment.statusMessages.info.importCancelled'),
-          confirmText: t('dialog.gotIt'),
-          showCancel: false,
-        });
         return;
       }
     }

@@ -575,7 +575,7 @@ function WalletUI() {
             onOpenChange={open => !open && setShowHistoryModal(false)}
           >
             <DialogContent mobileSheet className="sm:max-w-xl">
-              <DialogHeader className="px-5 pt-4 sm:p-0">
+              <DialogHeader className="px-5 pb-3 pt-4 sm:p-0">
                 <DialogTitle>{t('transactionHistory.title')}</DialogTitle>
               </DialogHeader>
               <TransactionHistory address={address} pubKey={pubKey} privacyMode={privacyMode} />
