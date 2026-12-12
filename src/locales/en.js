@@ -27,6 +27,7 @@ export default {
         success: 'Process tx success',
         error: 'Process tx fail: ',
       },
+      confirmingBroadcast: 'Confirming broadcast…',
       balanceStatus: {
         latestBalance: 'latest balance {{balance}} BSV',
         insufficientForFee: 'Please pay at least {{amountInBSV}} BSV ({{amount}} sat)',
@@ -256,7 +257,7 @@ export default {
         scanSignedTitle: 'Scan Signed Code',
         scanSignedDesc:
           'After the signing device signs, it will show a QR code. Scan it here to broadcast the transaction.',
-        broadcasting: 'Broadcasting…',
+        broadcasting: 'Confirming broadcast…',
         broadcastSuccess: 'Broadcast Successful',
         rewrite: 'Edit Again',
         scanBack: 'Signed, Scan Back',

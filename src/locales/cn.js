@@ -26,6 +26,7 @@ export default {
         success: '交易处理成功',
         error: '交易处理失败: ',
       },
+      confirmingBroadcast: '正在确认广播…',
       balanceStatus: {
         latestBalance: '最新余额 {{balance}} BSV',
         insufficientForFee: '请至少支付 {{amountInBSV}} BSV（{{amount}} 聪）',
@@ -235,7 +236,7 @@ export default {
         showPsbtDesc: '在持有私钥的设备上打开"扫码签名"，扫描此码完成签名。',
         scanSignedTitle: '扫描签名码',
         scanSignedDesc: '签名设备完成签名后会展示一个二维码，扫描它即可广播交易。',
-        broadcasting: '广播中…',
+        broadcasting: '正在确认广播…',
         broadcastSuccess: '广播成功',
         rewrite: '重新填写',
         scanBack: '已签名，扫回',

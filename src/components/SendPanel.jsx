@@ -519,7 +519,9 @@ export default function SendPanel({
               <p
                 role={formError ? 'alert' : 'status'}
                 aria-live="polite"
-                className="mb-3 break-words text-sm text-[var(--danger)]"
+                className={`mb-3 break-words text-sm ${
+                  formError || transferStatus === 'error' ? 'text-[var(--danger)]' : 'text-muted-foreground'
+                }`}
               >
                 {statusText}
               </p>

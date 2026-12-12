@@ -3,58 +3,9 @@ import { MOCK_DRY_RUN_WIF } from './constants';
 import { PaymailClient } from '@bsv/paymail/client';
 import { getGoogleReachable } from './network';
 import { broadcastRawTransaction, getSourceTransaction, fetchMinerFee, rememberBroadcastTxid } from './api';
+import { broadcastWithGuard } from './broadcast';
 
 const sourceTxCache = new Map();
-
-// 广播等待上限：超时只是停止等待，不 abort 底层请求（请求可能稍后才被 ARC / WoC 接受）。
-const BROADCAST_TIMEOUT_MS = 15000;
-
-/**
- * 只给等待设上限，超时后不再等结果。
- * @template T
- * @param {Promise<T>} promise
- * @param {number} ms
- * @returns {Promise<T>}
- */
-const withTimeout = (promise, ms) => {
-    return new Promise((resolve, reject) => {
-        // Both handlers stay attached to `promise`, so a late rejection after the
-        // timeout never surfaces as an unhandled rejection.
-        const timer = setTimeout(() => reject(new Error(`Timed out after ${ms}ms`)), ms);
-        promise.then(
-            value => {
-                clearTimeout(timer);
-                resolve(value);
-            },
-            error => {
-                clearTimeout(timer);
-                reject(error);
-            }
-        );
-    });
-};
-
-// ARC 广播成功响应的 message 形如 "RECEIVED …" / "SEEN_ON_NETWORK …" / "MINED …"，状态就在第一个词。
-const ARC_PENDING_STATUSES = new Set(['RECEIVED', 'SENT_TO_NETWORK', 'ANNOUNCED_TO_NETWORK', 'ACCEPTED_BY_NETWORK', 'PENDING_RETRY', 'UNKNOWN']);
-const ARC_SEEN_STATUSES = new Set(['SEEN_ON_NETWORK', 'SEEN_MULTIPLE_NODES', 'STORED', 'SUCCESS']);
-const ARC_MINED_STATUSES = new Set(['MINED', 'IMMUTABLE']);
-
-/**
- * 从 ARC 广播结果 message 的第一个词解析状态，归一成 pending / seen / mined 三档。
- * 大小写不敏感；message 为空、非字符串或不在名单里时返回 undefined。
- * @param {unknown} message
- * @returns {'pending' | 'seen' | 'mined' | undefined}
- */
-const parseArcBroadcastStatus = (message) => {
-    if (typeof message !== 'string') return undefined;
-    const firstWord = message.trim().split(/\s+/)[0];
-    if (!firstWord) return undefined;
-    const status = firstWord.toUpperCase();
-    if (ARC_PENDING_STATUSES.has(status)) return 'pending';
-    if (ARC_SEEN_STATUSES.has(status)) return 'seen';
-    if (ARC_MINED_STATUSES.has(status)) return 'mined';
-    return undefined;
-};
 
 /**
  * 兜底查询交易是否已上链（mempool 中的交易也能查到）。
@@ -263,6 +214,12 @@ export const processRefund = async (utxos, request, { privateKey, dryRun = false
         await tx.sign();
 
         if (addLog) addLog('Broadcasting transaction...', 'info');
+        // 广播最多等 BROADCAST_TIMEOUT_MS（见 src/utils/broadcast.js）：这期间界面要如实说"在确认广播"，
+        // 而不是一直停在"正在准备交易"——交易很可能已经上链，只是结果还没回来。
+        if (!dryRun) {
+            setStatus('processing');
+            setStatusMessage(t('bsvPayment.statusMessages.confirmingBroadcast'));
+        }
         // 广播分两层，两个入口（processRefund / broadcastSignedTx）同构：
         //  1) 主通道 = SDK 默认 broadcaster（ARC，主流）——拿到 broadcastStatus，跟随上游演进；
         //     输入带 sourceTransaction 时 SDK 自动以 EF 提交（见 SDK 的 transactionHex）。
@@ -270,26 +227,14 @@ export const processRefund = async (utxos, request, { privateKey, dryRun = false
         //     最多让我们丢掉状态装饰，绝不会把已上链的交易判成失败。
         const txid = tx.id('hex');
         const txHex = tx.toHex();
-        /** @type {'pending' | 'seen' | 'mined' | undefined} */
-        let broadcastStatus;
-
-        try {
-            const result = /** @type {any} */ (await withTimeout(tx.broadcast(), BROADCAST_TIMEOUT_MS));
-            broadcastStatus = parseArcBroadcastStatus(result?.message);
-            // 只有 status === 'success' 才算 SDK 路成功；其它形状按失败走兜底链。
-            if (result?.status !== 'success') {
-                throw new Error(`Unexpected broadcast result: ${JSON.stringify(result)?.slice(0, 200)}`);
-            }
-        } catch (sdkError) {
-            // SDK 抛错/超时 ≠ 交易没上链（历史事故：解析 bug 曾把成功广播误判失败）。
-            const onChain = await isTransactionOnChain(txid);
-            if (onChain) {
-                console.warn('SDK broadcast reported failure but the transaction is on-chain:', sdkError);
-            } else {
-                // 兜底通道：WoC 直连（无状态装饰，但浏览器端可靠）。
-                await broadcastRawTransaction(txHex);
-            }
-        }
+        // 分层与不变量见 src/utils/broadcast.js（test/broadcast.test.js 覆盖每条失败路径）。
+        const { broadcastStatus } = await broadcastWithGuard({
+            txid,
+            txHex,
+            broadcast: () => tx.broadcast(),
+            isOnChain: isTransactionOnChain,
+            fallbackBroadcast: broadcastRawTransaction,
+        });
 
         if (addLog) addLog(`Transaction broadcast successful! TXID: ${txid}`, 'success');
         // 记下这次广播：provider 的 UTXO 视图不会立刻扣减内存池花费，后续 getUTXOs
@@ -496,27 +441,16 @@ export const broadcastSignedTx = async (txHex, { address, paymailRefs = [], addL
         const tx = Transaction.fromHex(txHex);
         // txid 在本地计算，不依赖任何广播响应解析。
         const txid = tx.id('hex');
-        /** @type {'pending' | 'seen' | 'mined' | undefined} */
-        let broadcastStatus;
 
         if (addLog) addLog('Broadcasting signed transaction...', 'info');
-        try {
-            const result = /** @type {any} */ (await withTimeout(tx.broadcast(), BROADCAST_TIMEOUT_MS));
-            broadcastStatus = parseArcBroadcastStatus(result?.message);
-            // 只有 status === 'success' 才算 SDK 路成功；其它形状按失败走兜底链。
-            if (result?.status !== 'success') {
-                throw new Error(`Unexpected broadcast result: ${JSON.stringify(result)?.slice(0, 200)}`);
-            }
-        } catch (sdkError) {
-            // 同 processRefund：SDK 抛错/超时不代表交易没上链，先查存在性再判失败。
-            const onChain = await isTransactionOnChain(txid);
-            if (onChain) {
-                console.warn('SDK broadcast reported failure but the transaction is on-chain:', sdkError);
-            } else {
-                // 兜底通道：WoC 直连（无状态装饰，但浏览器端可靠）。
-                await broadcastRawTransaction(txHex);
-            }
-        }
+        // 与 processRefund 共用同一套分层实现，参数含义见 src/utils/broadcast.js。
+        const { broadcastStatus } = await broadcastWithGuard({
+            txid,
+            txHex,
+            broadcast: () => tx.broadcast(),
+            isOnChain: isTransactionOnChain,
+            fallbackBroadcast: broadcastRawTransaction,
+        });
 
         if (addLog) addLog(`Broadcast successful! TXID: ${txid}`, 'success');
         // 同 processRefund：广播成功即记下 txid，供 getUTXOs 剔除尚未被 provider 扣减的内存池花费。
