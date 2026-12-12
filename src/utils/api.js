@@ -1,4 +1,5 @@
 // Constants
+import { Transaction } from '@bsv/sdk';
 import { updateProviderHealth, getRecommendedProvider } from './apiProviderHealth';
 
 const WOC_API_BASE = import.meta.env.PROD ? 'https://api.whatsonchain.com' : '/whatsonchain';
@@ -111,6 +112,39 @@ async function broadcastTransactionWithBitails(txHex) {
     }
     throw new Error(`Error broadcasting transaction: ${error.message}`);
   }
+}
+
+/**
+ * 直接向 WhatsOnChain 提交裸交易 hex 广播。
+ *
+ * 这是浏览器端唯一可靠的广播路径：SDK 的默认 broadcaster 是 ARC(GorillaPool)，
+ * 其响应固定带 `"competingTxs": null`，SDK 的响应校验会因此报错（交易实际已上链）；
+ * BananaBlocks 的广播路由对浏览器外域 Origin 一律 403，Bitails 同理。
+ *
+ * @param {string} txHex - 原始交易十六进制字符串
+ * @returns {Promise<{ok: true}>} 2xx 即视为广播被接受
+ * @throws {Error} txHex 非法或 API 返回非 2xx 时抛出（含状态码与截断后的响应正文）
+ */
+async function broadcastRawTransaction(txHex) {
+  if (!txHex || typeof txHex !== 'string') {
+    throw new Error('Invalid transaction hex: must be a non-empty string');
+  }
+
+  const response = await fetch(WHATS_ON_CHAIN_API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ txhex: txHex }),
+  });
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    const detail = body.length > 300 ? `${body.slice(0, 300)}…` : body;
+    throw new Error(
+      `Failed to broadcast transaction: ${response.status} ${response.statusText} ${detail}`.trim()
+    );
+  }
+
+  return { ok: true };
 }
 
 /**
@@ -478,6 +512,165 @@ async function fetchTransactionDetailsBatch(txids) {
   }
 }
 
+// ─── 本钱包广播过的交易：用一手事实纠偏 provider 的 UTXO 视图 ────────────────
+//
+// provider 的 UTXO 列表不扣减内存池花费（BananaBlocks 尤其明显）：一笔已广播、未确认交易
+// 花掉的输出，在被挖出之前仍会出现在 `/utxos` 里，而且常常排在最前面。发送按列表顺序选币
+// 就会带上这枚幻影币，整笔交易被节点判 `txn-mempool-conflict` 拒绝（实测：幻影币
+// 36842d27:0 排第一位，每笔发送全被拒，WoC 的视图却是对的）。
+//
+// 与其等 provider 纠偏（可能要几小时），不如用自己的一手知识过滤：本钱包广播成功过哪笔
+// 交易、这笔交易花了哪些输入，都是本地算得出来的确定事实。
+
+const RECENT_BROADCAST_TXIDS_KEY = 'recent-broadcast-txids';
+const RECENT_BROADCAST_TXIDS_LIMIT = 20;
+const RECENT_BROADCAST_TXIDS_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+
+// per-session 的 source tx hex 缓存：getUTXOs 是余额刷新热路径，每个 remembered txid
+// 取到 hex 后零开销。与 transaction.js 里的同名缓存刻意分开——那边 import 本模块，
+// 反向 import 会形成循环依赖。
+// 失败/暂不可见（刚广播的交易，provider 还没索引到）只缓存 60s：永久记住失败会让过滤
+// 对这笔交易整个会话失明，而重试代价很小（每个 txid 每分钟最多一次真实请求）。
+const SOURCE_TX_FAILURE_RETRY_MS = 60 * 1000;
+/** @type {Map<string, { hex: string|null, at: number }>} */
+const sourceTxCache = new Map();
+
+/**
+ * 读取本钱包最近广播成功的 txid（新的在前），顺带裁掉超过 14 天的记录。
+ * localStorage 不可用或内容损坏时返回空数组——过滤是增强项，不是主流程。
+ * @returns {Array<{ txid: string, at: number }>}
+ */
+function getRememberedBroadcastTxids() {
+  try {
+    const raw = localStorage.getItem(RECENT_BROADCAST_TXIDS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const now = Date.now();
+    return parsed
+      .filter(
+        entry =>
+          entry &&
+          typeof entry.txid === 'string' &&
+          entry.txid &&
+          typeof entry.at === 'number' &&
+          now - entry.at < RECENT_BROADCAST_TXIDS_MAX_AGE_MS
+      )
+      .map(entry => ({ txid: entry.txid, at: entry.at }));
+  } catch (error) {
+    console.warn('Failed to read remembered broadcast txids:', error);
+    return [];
+  }
+}
+
+/**
+ * 记下一条广播成功的 txid：去重、新的在前、最多 20 条。
+ * 所有失败都内部吞掉，绝不因为记账挡住一笔已经成功的发送。
+ * @param {string} txid
+ * @returns {void}
+ */
+function rememberBroadcastTxid(txid) {
+  if (typeof txid !== 'string' || !txid) return;
+  try {
+    const entries = getRememberedBroadcastTxids().filter(entry => entry.txid !== txid);
+    entries.unshift({ txid, at: Date.now() });
+    localStorage.setItem(
+      RECENT_BROADCAST_TXIDS_KEY,
+      JSON.stringify(entries.slice(0, RECENT_BROADCAST_TXIDS_LIMIT))
+    );
+  } catch (error) {
+    console.warn('Failed to remember broadcast txid:', error);
+  }
+}
+
+/**
+ * 从 UTXO 列表里剔除已知被花掉的 outpoint。纯函数，不修改入参。
+ * @param {any[]} utxos
+ * @param {Set<string>} spentOutpoints 形如 `txid:vout`
+ * @returns {any[]} 过滤后的新数组
+ */
+function dropSpentOutpoints(utxos, spentOutpoints) {
+  if (!Array.isArray(utxos) || utxos.length === 0) return [];
+  if (!spentOutpoints || typeof spentOutpoints.has !== 'function' || spentOutpoints.size === 0) {
+    return [...utxos];
+  }
+  return utxos.filter(utxo => !spentOutpoints.has(`${utxo?.txid}:${utxo?.vout}`));
+}
+
+/**
+ * 用「本钱包广播过的交易」纠正 UTXO 列表：把这些交易的输入 outpoint 剔掉。
+ *
+ * 热路径约束：全部容错。任何一步失败都返回未过滤列表——余额显示永远优先于过滤精度。
+ *
+ * @param {any[]} utxos
+ * @returns {Promise<any[]>}
+ */
+async function dropSelfSpentUtxos(utxos) {
+  try {
+    const remembered = getRememberedBroadcastTxids();
+    if (remembered.length === 0) return utxos;
+
+    const spentOutpoints = new Set();
+
+    await Promise.all(
+      remembered.map(async ({ txid }) => {
+        try {
+          const cached = sourceTxCache.get(txid);
+          const needsFetch =
+            !cached || (!cached.hex && Date.now() - cached.at >= SOURCE_TX_FAILURE_RETRY_MS);
+
+          if (needsFetch) {
+            let fetchedHex = null;
+            try {
+              fetchedHex = await getSourceTransaction(txid);
+            } catch {
+              fetchedHex = null;
+            }
+            sourceTxCache.set(txid, {
+              hex: typeof fetchedHex === 'string' && fetchedHex ? fetchedHex : null,
+              at: Date.now(),
+            });
+          }
+
+          const txHex = sourceTxCache.get(txid)?.hex;
+          if (!txHex) return;
+
+          let tx;
+          try {
+            tx = Transaction.fromHex(txHex);
+          } catch (parseError) {
+            // provider 返回了不成形的 hex：跳过这笔，不影响其它 txid。
+            console.warn(`Could not parse remembered transaction ${txid}:`, parseError);
+            sourceTxCache.set(txid, { hex: null, at: Date.now() });
+            return;
+          }
+
+          for (const input of tx.inputs) {
+            if (typeof input.sourceTXID === 'string' && input.sourceTXID) {
+              spentOutpoints.add(`${input.sourceTXID}:${input.sourceOutputIndex}`);
+            }
+          }
+        } catch (error) {
+          console.warn(`Failed to resolve spent outpoints for ${txid}:`, error);
+        }
+      })
+    );
+
+    if (spentOutpoints.size === 0) return utxos;
+
+    const filtered = dropSpentOutpoints(utxos, spentOutpoints);
+    if (filtered.length !== utxos.length) {
+      console.info(
+        `Dropped ${utxos.length - filtered.length} UTXO(s) already spent by locally broadcast transactions`
+      );
+    }
+    return filtered;
+  } catch (error) {
+    console.warn('Local UTXO filtering failed, returning unfiltered UTXOs:', error);
+    return utxos;
+  }
+}
+
 const getUTXOs = async (address, network = 'main') => {
   const provider = getRecommendedProvider();
   if (!provider) {
@@ -546,7 +739,8 @@ const getUTXOs = async (address, network = 'main') => {
     }
 
     updateProviderHealth(provider.name, true, latency);
-    return utxos;
+    // 剔除被本钱包已广播交易花掉、但 provider 仍列为未花费的输出（见 dropSelfSpentUtxos）。
+    return await dropSelfSpentUtxos(utxos);
 
   } catch (error) {
     const endTime = Date.now();
@@ -847,6 +1041,7 @@ async function fetchAddressTransactions(address, { token } = {}) {
 export {
   broadcastTransaction,
   broadcastTransactionWithBitails,
+  broadcastRawTransaction,
   getSourceTransaction,
   getOpReturnFromBittails,
   getOpReturnFromWhatsOnChain,
@@ -859,6 +1054,9 @@ export {
   getSourceTransaction2,
   getSourceAddressFromTx,
   getUTXOs,
+  dropSpentOutpoints,
+  rememberBroadcastTxid,
+  getRememberedBroadcastTxids,
   getAddressDetail,
   fetchMinerFee,
   fetchAddressTransactions,

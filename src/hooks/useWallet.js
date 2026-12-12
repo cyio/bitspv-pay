@@ -552,6 +552,7 @@ export function useWallet() {
               satoshis: idx === resolvedOutputs.length - 1 ? satoshis : o.satoshis,
             }));
           } else {
+            // 标准 P2PKH 输出，脚本尺寸与本钱包地址完全相同，费用精确相等。
             testRequest = [{ address: target || address, satoshis }];
           }
 
@@ -674,7 +675,7 @@ export function useWallet() {
 
   const sendTransaction = useCallback(
     async (target, amount) => {
-      let paymentTargetObject = {};
+      const paymentTargetObject = {};
       if (isValidPaymail(target)) {
         paymentTargetObject.paymail = target;
       } else if (isValidAddress(target)) {
@@ -686,12 +687,8 @@ export function useWallet() {
         throw new Error(errorMessage);
       }
 
-      const transferRequest = [
-        {
-          ...paymentTargetObject,
-          satoshis: amount,
-        },
-      ];
+      /** @type {Array<{ address?: string, paymail?: string, satoshis: number }>} */
+      const transferRequest = [{ ...paymentTargetObject, satoshis: amount }];
       console.log(`[DEBUG] sendTransaction initiated:`, { target, amount, transferRequest });
 
       try {
@@ -737,6 +734,7 @@ export function useWallet() {
         if (result?.error === 0) {
           // processRefund 返回各分支的联合类型，断言到成功形状以读取 txid / 广播状态。
           const success = /** @type {{txid: string, broadcastStatus?: 'pending' | 'seen' | 'mined'}} */ (result);
+
           let text = t('bsvPayment.statusMessages.transactionSent');
           if (success.broadcastStatus) {
             text = `${text} · ${t(`bsvPayment.broadcastStatus.${success.broadcastStatus}`)}`;
@@ -760,6 +758,13 @@ export function useWallet() {
           console.error('sendTransaction error:', error);
           setTransferStatus('error');
           setTransferMessage(error.message || t('bsvPayment.transfer.errors.transferFailed'));
+
+          // 自愈：发送尝试结束后 UTXO 现实可能已经改变（含「广播响应失败但交易已上链」的窗口）。
+          // 静默重拉，避免下一次发送复用已花费的币构造出双花尝试。
+          // 用户取消（PIN 弹窗取消）时交易从未构建，跳过。
+          getUTXOs(address)
+            .then(fresh => setUtxos(fresh))
+            .catch(() => {});
         } else {
           // If user cancelled, clear the status to reset the button state
           clearTransferStatus();
@@ -767,7 +772,7 @@ export function useWallet() {
         throw error;
       }
     },
-    [address, pubKey, t, ensurePrivateKeyLoaded, refreshBalance, clearTransferStatus, utxos]
+    [address, pubKey, t, ensurePrivateKeyLoaded, refreshBalance, clearTransferStatus, utxos, addLog]
   );
 
   const handleDeleteWallet = useCallback(
@@ -832,6 +837,8 @@ export function useWallet() {
       // 老实现一进 try 就先 handleDeleteWallet(false)，于是「输错 PIN」「输到一半取消」
       // 「备份里的地址对不上」这些常见失败，都会把一个原本能用的钱包先删掉再返回错误。
       // 现在所有验证结果先落在内存里，全部通过后才写 localStorage。
+      /** @type {null | { encryptedWif: string, iv: string, salt: string, walletName: string,
+       *   privKey: any }} */
       let staged = null;
 
       try {
