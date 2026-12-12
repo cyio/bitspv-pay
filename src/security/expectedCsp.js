@@ -27,12 +27,20 @@ export const EXPECTED_CSP_ORIGINS = {
     'https://clients3.google.com', // connectivity check (captive portal detect)
     'https://api.whatsonchain.com', // BSV API
     'https://api.bitails.io', // BSV API
-    'https://beef.xn--nda.network', // BSV BEEF endpoint (punycode: beef.ö.network)
     'https://*.gorillapool.io', // BSV API
     'https://arc.taal.com', // BSV ARC broadcast
     'https://api.taal.com', // BSV API
     'https://*.handcash.io', // paymail / handle resolution
     'https://bananablocks.com', // BSV block explorer / API
+    // BRC-100 wallet discovery (WalletClient('auto') substrates)
+    'http://localhost:2121', // BRC-100 secure JSON API wallet
+    'https://localhost:2121', // BRC-100 secure JSON API wallet (TLS)
+    'http://localhost:2122', // BRC-100 secure JSON API wallet (alt port)
+    'https://localhost:2122', // BRC-100 secure JSON API wallet (alt port, TLS)
+    'http://localhost:3301', // BRC-100 wallet wire (HTTPWalletWire default)
+    'http://localhost:3321', // BRC-100 JSON API (HTTPWalletJSON default)
+    'ws://localhost:2121', // BRC-100 wallet websocket substrate
+    'ws://localhost:2122', // BRC-100 wallet websocket substrate (alt port)
   ],
   'script-src': [
     'https://www.google-analytics.com', // analytics

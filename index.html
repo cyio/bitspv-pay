@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/logo-b.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!--
+      connect-src localhost entries are BRC-100 wallet discovery. `WalletClient('auto')`
+      probes these in order; the two `http://localhost:33xx` entries are @bsv/sdk's own
+      defaults (HTTPWalletWire 3301, HTTPWalletJSON 3321), so leaving them out of CSP turns
+      every probe into a console error and hides wallets that only expose those ports.
+    -->
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self';
@@ -12,7 +18,7 @@
               font-src 'self';
               require-trusted-types-for 'script';
               script-src 'self' https://www.google-analytics.com https://www.googletagmanager.com 'sha256-GmPgb60G8W5UlDtkVVSUaXKKVQFS+zJ7AJaxPpbl9kI=';
-              connect-src 'self' https://223.5.5.5 https://www.google.com https://dns.google.com https://dns.google https://www.google-analytics.com https://clients3.google.com https://api.whatsonchain.com https://api.bitails.io https://beef.xn--nda.network https://*.gorillapool.io https://arc.taal.com https://api.taal.com https://*.handcash.io https://bananablocks.com"
+              connect-src 'self' https://223.5.5.5 https://www.google.com https://dns.google.com https://dns.google https://www.google-analytics.com https://clients3.google.com https://api.whatsonchain.com https://api.bitails.io https://*.gorillapool.io https://arc.taal.com https://api.taal.com https://*.handcash.io https://bananablocks.com http://localhost:2121 https://localhost:2121 http://localhost:2122 https://localhost:2122 http://localhost:3301 http://localhost:3321 ws://localhost:2121 ws://localhost:2122"
     />
     <title>BitSPV Pay - Minimal single-address BSV wallet</title>
     
