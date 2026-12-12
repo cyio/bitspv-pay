@@ -2,9 +2,37 @@ import { Transaction, PrivateKey, Script, P2PKH, LivePolicy, SatoshisPerKilobyte
 import { MOCK_DRY_RUN_WIF } from './constants';
 import { PaymailClient } from '@bsv/paymail/client';
 import { getGoogleReachable } from './network';
-import { broadcastTransaction, getSourceTransaction, fetchMinerFee } from './api';
+import { broadcastRawTransaction, getSourceTransaction, fetchMinerFee, rememberBroadcastTxid } from './api';
 
 const sourceTxCache = new Map();
+
+// 广播等待上限：超时只是停止等待，不 abort 底层请求（请求可能稍后才被 ARC / WoC 接受）。
+const BROADCAST_TIMEOUT_MS = 15000;
+
+/**
+ * 只给等待设上限，超时后不再等结果。
+ * @template T
+ * @param {Promise<T>} promise
+ * @param {number} ms
+ * @returns {Promise<T>}
+ */
+const withTimeout = (promise, ms) => {
+    return new Promise((resolve, reject) => {
+        // Both handlers stay attached to `promise`, so a late rejection after the
+        // timeout never surfaces as an unhandled rejection.
+        const timer = setTimeout(() => reject(new Error(`Timed out after ${ms}ms`)), ms);
+        promise.then(
+            value => {
+                clearTimeout(timer);
+                resolve(value);
+            },
+            error => {
+                clearTimeout(timer);
+                reject(error);
+            }
+        );
+    });
+};
 
 // ARC 广播成功响应的 message 形如 "RECEIVED …" / "SEEN_ON_NETWORK …" / "MINED …"，状态就在第一个词。
 const ARC_PENDING_STATUSES = new Set(['RECEIVED', 'SENT_TO_NETWORK', 'ANNOUNCED_TO_NETWORK', 'ACCEPTED_BY_NETWORK', 'PENDING_RETRY', 'UNKNOWN']);
@@ -26,6 +54,21 @@ const parseArcBroadcastStatus = (message) => {
     if (ARC_SEEN_STATUSES.has(status)) return 'seen';
     if (ARC_MINED_STATUSES.has(status)) return 'mined';
     return undefined;
+};
+
+/**
+ * 兜底查询交易是否已上链（mempool 中的交易也能查到）。
+ * getSourceTransaction 在 404 / 无健康 provider 时都会抛错，这里一并吞成 false。
+ * @param {string} txid
+ * @returns {Promise<boolean>}
+ */
+const isTransactionOnChain = async (txid) => {
+    try {
+        const txHex = await getSourceTransaction(txid);
+        return typeof txHex === 'string' && txHex.length > 0;
+    } catch {
+        return false;
+    }
 };
 
 /**
@@ -220,41 +263,63 @@ export const processRefund = async (utxos, request, { privateKey, dryRun = false
         await tx.sign();
 
         if (addLog) addLog('Broadcasting transaction...', 'info');
-        // SDK 声明的 BroadcastResponse | BroadcastFailure 联合与实际使用方式不完全匹配：
-        // 下游会同时读 competingTxs / error / message / status，用 JSDoc 断言放宽类型。
-        const broadcastResult = /** @type {any} */ (await tx.broadcast());
+        // 广播分两层，两个入口（processRefund / broadcastSignedTx）同构：
+        //  1) 主通道 = SDK 默认 broadcaster（ARC，主流）——拿到 broadcastStatus，跟随上游演进；
+        //     输入带 sourceTransaction 时 SDK 自动以 EF 提交（见 SDK 的 transactionHex）。
+        //  2) 护栏层 = 本地 txid + 上链存在性 + WoC 直连兜底。上游（SDK / ARC）任何回归
+        //     最多让我们丢掉状态装饰，绝不会把已上链的交易判成失败。
+        const txid = tx.id('hex');
+        const txHex = tx.toHex();
+        /** @type {'pending' | 'seen' | 'mined' | undefined} */
+        let broadcastStatus;
 
-        if (broadcastResult.status === 'success' && broadcastResult.txid) {
-            if (addLog) addLog(`Transaction broadcast successful! TXID: ${broadcastResult.txid}`, 'success');
-            if (paymailRefs.length > 0) {
-                for (const ref of paymailRefs) {
-                    try {
-                        if (addLog) addLog(`Notifying Paymail P2P server: ${ref.paymail}...`, 'info');
-                        const walletName = 'BitSPV Pay';
-                        const metadata = {
-                            sender: `${walletName} - ${address.substring(0, 4)}...${address.substring(address.length - 4)}`,
-                            note: `P2P tx from ${walletName}`
-                        };
-                        // SDK 的 metadata 类型把 pubkey/signature 声明成必填，但这里只发 sender/note。
-                        await client.sendTransactionP2P(ref.paymail, tx.toHex(), ref.reference, /** @type {any} */ (metadata));
-                        if (addLog) addLog(`Paymail P2P notification sent for ${ref.paymail}.`, 'success');
-                    } catch (p2pError) {
-                        console.error(`Failed to send P2P transaction to ${ref.paymail}:`, p2pError);
-                    }
+        try {
+            const result = /** @type {any} */ (await withTimeout(tx.broadcast(), BROADCAST_TIMEOUT_MS));
+            broadcastStatus = parseArcBroadcastStatus(result?.message);
+            // 只有 status === 'success' 才算 SDK 路成功；其它形状按失败走兜底链。
+            if (result?.status !== 'success') {
+                throw new Error(`Unexpected broadcast result: ${JSON.stringify(result)?.slice(0, 200)}`);
+            }
+        } catch (sdkError) {
+            // SDK 抛错/超时 ≠ 交易没上链（历史事故：解析 bug 曾把成功广播误判失败）。
+            const onChain = await isTransactionOnChain(txid);
+            if (onChain) {
+                console.warn('SDK broadcast reported failure but the transaction is on-chain:', sdkError);
+            } else {
+                // 兜底通道：WoC 直连（无状态装饰，但浏览器端可靠）。
+                await broadcastRawTransaction(txHex);
+            }
+        }
+
+        if (addLog) addLog(`Transaction broadcast successful! TXID: ${txid}`, 'success');
+        // 记下这次广播：provider 的 UTXO 视图不会立刻扣减内存池花费，后续 getUTXOs
+        // 要靠这份记录剔除幻影币（见 api.js 的 dropSelfSpentUtxos）。记账失败不阻断发送。
+        try {
+            rememberBroadcastTxid(txid);
+        } catch (rememberError) {
+            console.warn('Failed to remember broadcast txid:', rememberError);
+        }
+        // 钱已经上链了：后续步骤（Paymail 通知等）失败也绝不能把成功的广播改判成失败。
+        if (paymailRefs.length > 0) {
+            for (const ref of paymailRefs) {
+                try {
+                    if (addLog) addLog(`Notifying Paymail P2P server: ${ref.paymail}...`, 'info');
+                    const walletName = 'BitSPV Pay';
+                    const metadata = {
+                        sender: `${walletName} - ${address.substring(0, 4)}...${address.substring(address.length - 4)}`,
+                        note: `P2P tx from ${walletName}`
+                    };
+                    // SDK 的 metadata 类型把 pubkey/signature 声明成必填，但这里只发 sender/note。
+                    await client.sendTransactionP2P(ref.paymail, txHex, ref.reference, /** @type {any} */ (metadata));
+                    if (addLog) addLog(`Paymail P2P notification sent for ${ref.paymail}.`, 'success');
+                } catch (p2pError) {
+                    console.error(`Failed to send P2P transaction to ${ref.paymail}:`, p2pError);
                 }
             }
-            setStatus('completed');
-            setStatusMessage(t('bsvPayment.statusMessages.processStatus.success'));
-            const broadcastStatus = parseArcBroadcastStatus(broadcastResult.message);
-            return { error: 0, txid: broadcastResult.txid, ...(broadcastStatus ? { broadcastStatus } : {}) };
-        } else {
-            if (broadcastResult.competingTxs && broadcastResult.competingTxs.length > 0) {
-                const errorMessage = t('bsvPayment.statusMessages.errors.networkCongestion');
-                throw new Error(errorMessage);
-            }
-            const errorMessage = broadcastResult.error || broadcastResult.message || broadcastResult.status || 'Unknown broadcast error';
-            throw new Error(`Broadcast failed: ${errorMessage}`);
         }
+        setStatus('completed');
+        setStatusMessage(t('bsvPayment.statusMessages.processStatus.success'));
+        return { error: 0, txid, ...(broadcastStatus ? { broadcastStatus } : {}) };
     } catch (error) {
         console.error('Failed to process transaction:', error);
         const errorMessage = error.message || String(error);
@@ -412,80 +477,83 @@ export const signTransaction = async (signingRequest, privateKey) => {
 /**
  * 热端：广播已签名 tx hex。
  *
+ * 广播层次与 processRefund 同构：SDK ARC 主通道（带状态跟踪 / EF 提交）→ 本地 txid +
+ * 上链存在性 + WoC 直连兜底。护栏保证上游回归最多丢 broadcastStatus 装饰，绝不丢票据。
+ * 注意：气隙回程只有 txHex，输入没有 sourceTransaction，SDK 会自动以裸 hex 提交
+ * （不重建 EF 上下文，EF 提交不适用于此路径）。
+ *
  * @param {string}   txHex
  * @param {Object}   [opts]
  * @param {string}   [opts.address]     发送方地址（仅用于 Paymail 元数据）
  * @param {Array}    [opts.paymailRefs] Paymail P2P 通知列表 [{ paymail, reference }]
  * @param {Function} [opts.addLog]
  * @param {Function} [opts.onPaymailWarning]
- * @param {Array}    [opts.utxos]       来自 signingRequest 的 utxos，广播前给输入挂回 sourceTransaction 以走 EF 序列化
+ * @param {Array}    [opts.utxos]       保留调用兼容；回程无 sourceTransaction，SDK 以裸 hex 提交
  * @returns {Promise<{error: 0, txid: string, broadcastStatus?: 'pending' | 'seen' | 'mined'} | {error: string, message: string}>}
  */
-export const broadcastSignedTx = async (txHex, { address, paymailRefs = [], addLog, onPaymailWarning, utxos = [] } = {}) => {
+export const broadcastSignedTx = async (txHex, { address, paymailRefs = [], addLog, onPaymailWarning, utxos: _utxos = [] } = {}) => {
     try {
         const tx = Transaction.fromHex(txHex);
-
-        // 回程 QR 只带 txHex，fromHex 后输入丢失 sourceTransaction。
-        // 用热端内存里的 signingRequest.utxos 重建 stubTx 挂回去，SDK 的 ARC broadcaster
-        // 会优先调用 toHexEF() 提交 EF，而不是回落到裸 hex。
-        // 数量不匹配或 vout 非法时整体跳过，保持原来的裸 hex 广播行为，不抛错。
-        if (Array.isArray(utxos) && utxos.length > 0 && utxos.length === tx.inputs.length
-            && utxos.every(u => u && Number.isInteger(u.vout) && u.vout >= 0)) {
-            try {
-                const stubs = utxos.map((utxo) => {
-                    const lockingScript = Script.fromHex(utxo.lockingScript);
-                    const stubTx = new Transaction();
-                    stubTx.outputs = Array(utxo.vout + 1).fill(null);
-                    stubTx.outputs[utxo.vout] = { satoshis: Number(utxo.satoshis), lockingScript };
-                    return stubTx;
-                });
-                stubs.forEach((stubTx, i) => { tx.inputs[i].sourceTransaction = stubTx; });
-            } catch (e) {
-                // 重建失败保持原行为（裸 hex 广播），不影响气隙回程流程。
-                console.warn('Failed to restore source transactions for EF broadcast:', e);
-            }
-        }
+        // txid 在本地计算，不依赖任何广播响应解析。
+        const txid = tx.id('hex');
+        /** @type {'pending' | 'seen' | 'mined' | undefined} */
+        let broadcastStatus;
 
         if (addLog) addLog('Broadcasting signed transaction...', 'info');
-        // 同 processRefund：SDK 联合类型与实际字段访问不一致，用 JSDoc 断言放宽。
-        const broadcastResult = /** @type {any} */ (await tx.broadcast());
-
-        if (broadcastResult.status === 'success' && broadcastResult.txid) {
-            if (addLog) addLog(`Broadcast successful! TXID: ${broadcastResult.txid}`, 'success');
-
-            // P2P 通知异步执行，不阻塞返回，不影响 txid 结果
-            if (paymailRefs.length > 0) {
-                (async () => {
-                    let client;
-                    if (getGoogleReachable() === false) {
-                        client = new PaymailClient(undefined, { dohServerBaseUrl: 'https://223.5.5.5/resolve' });
-                    } else {
-                        client = new PaymailClient();
-                    }
-                    const walletName = 'BitSPV Pay';
-                    for (const ref of paymailRefs) {
-                        try {
-                            const metadata = {
-                                sender: `${walletName} - ${address.substring(0, 4)}...${address.substring(address.length - 4)}`,
-                                note: `P2P tx from ${walletName}`,
-                            };
-                            await client.sendTransactionP2P(ref.paymail, txHex, ref.reference, /** @type {any} */ (metadata));
-                            if (addLog) addLog(`Paymail P2P notification sent for ${ref.paymail}.`, 'success');
-                        } catch (e) {
-                            if (addLog) addLog(`Paymail P2P notification failed for ${ref.paymail} (non-fatal): ${e.message}`, 'warn');
-                            console.warn(`Failed to send P2P transaction to ${ref.paymail}:`, e);
-                            if (onPaymailWarning) onPaymailWarning(ref.paymail);
-                        }
-                    }
-                })();
+        try {
+            const result = /** @type {any} */ (await withTimeout(tx.broadcast(), BROADCAST_TIMEOUT_MS));
+            broadcastStatus = parseArcBroadcastStatus(result?.message);
+            // 只有 status === 'success' 才算 SDK 路成功；其它形状按失败走兜底链。
+            if (result?.status !== 'success') {
+                throw new Error(`Unexpected broadcast result: ${JSON.stringify(result)?.slice(0, 200)}`);
             }
-
-            const broadcastStatus = parseArcBroadcastStatus(broadcastResult.message);
-            return { error: 0, txid: broadcastResult.txid, ...(broadcastStatus ? { broadcastStatus } : {}) };
-        } else {
-            const errorMessage = broadcastResult.error || broadcastResult.message || broadcastResult.status || 'Unknown broadcast error';
-            return { error: 'broadcast-failed', message: `Broadcast failed: ${errorMessage}` };
+        } catch (sdkError) {
+            // 同 processRefund：SDK 抛错/超时不代表交易没上链，先查存在性再判失败。
+            const onChain = await isTransactionOnChain(txid);
+            if (onChain) {
+                console.warn('SDK broadcast reported failure but the transaction is on-chain:', sdkError);
+            } else {
+                // 兜底通道：WoC 直连（无状态装饰，但浏览器端可靠）。
+                await broadcastRawTransaction(txHex);
+            }
         }
+
+        if (addLog) addLog(`Broadcast successful! TXID: ${txid}`, 'success');
+        // 同 processRefund：广播成功即记下 txid，供 getUTXOs 剔除尚未被 provider 扣减的内存池花费。
+        try {
+            rememberBroadcastTxid(txid);
+        } catch (rememberError) {
+            console.warn('Failed to remember broadcast txid:', rememberError);
+        }
+
+        // P2P 通知异步执行，不阻塞返回，不影响 txid 结果
+        if (paymailRefs.length > 0) {
+            (async () => {
+                let client;
+                if (getGoogleReachable() === false) {
+                    client = new PaymailClient(undefined, { dohServerBaseUrl: 'https://223.5.5.5/resolve' });
+                } else {
+                    client = new PaymailClient();
+                }
+                const walletName = 'BitSPV Pay';
+                for (const ref of paymailRefs) {
+                    try {
+                        const metadata = {
+                            sender: `${walletName} - ${address.substring(0, 4)}...${address.substring(address.length - 4)}`,
+                            note: `P2P tx from ${walletName}`,
+                        };
+                        await client.sendTransactionP2P(ref.paymail, txHex, ref.reference, /** @type {any} */ (metadata));
+                        if (addLog) addLog(`Paymail P2P notification sent for ${ref.paymail}.`, 'success');
+                    } catch (e) {
+                        if (addLog) addLog(`Paymail P2P notification failed for ${ref.paymail} (non-fatal): ${e.message}`, 'warn');
+                        console.warn(`Failed to send P2P transaction to ${ref.paymail}:`, e);
+                        if (onPaymailWarning) onPaymailWarning(ref.paymail);
+                    }
+                }
+            })();
+        }
+
+        return { error: 0, txid, ...(broadcastStatus ? { broadcastStatus } : {}) };
     } catch (err) {
         return { error: 'broadcast-error', message: err.message };
     }
