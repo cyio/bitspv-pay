@@ -10,7 +10,8 @@
     "build": "vite build",
     "lint": "oxlint",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.checkjs.json --noEmit",
-    "check": "pnpm run lint && pnpm run typecheck && pnpm run build",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
+    "test": "vitest run",
     "preview": "vite preview",
     "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,css,scss,less,json,md}\"",
     "ship": "URL=$(vercel 2>&1 | grep -o 'https://[^ ]*\\.vercel\\.app' | tail -1) && ./scripts/notify.sh \"🚀 Preview: $URL\"",
@@ -21,8 +22,9 @@
     "prebuild": "npm run gen:brand-vars"
   },
   "dependencies": {
+    "@bitspv/brc100": "https://raw.githubusercontent.com/cyio/bitspv-platform/brc100-v0.1.0/packages/brc100/dist/bitspv-brc100-0.1.0.tgz",
     "@bsv/paymail": "^2.4.12",
-    "@bsv/sdk": "^2.8.11",
+    "@bsv/sdk": "4.2.0",
     "@radix-ui/react-alert-dialog": "^1.1.15",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-label": "^2.1.8",
@@ -63,7 +65,8 @@
     "vite": "^7.3.1",
     "vite-plugin-html": "^3.2.2",
     "vite-plugin-pwa": "^1.2.0",
-    "vite-plugin-singlefile": "^2.3.3"
+    "vite-plugin-singlefile": "^2.3.3",
+    "vitest": "^3.2.7"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
