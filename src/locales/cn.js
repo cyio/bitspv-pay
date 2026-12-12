@@ -416,6 +416,8 @@ export default {
       sendAnother: '再发一笔',
       broadcastPending: '已广播，等待确认',
       broadcastPendingHint: '交易已提交到网络，尚未在链上确认。',
+      sendingTitle: '正在发送交易…',
+      sendingHint: '交易广播后无法撤销，请保持页面打开。',
       sentAt: '发送时间',
       feeHint: '输入地址和金额后显示预估手续费。',
       estimating: '正在估算手续费…',

@@ -446,6 +446,8 @@ export default {
       sendAnother: 'Send another',
       broadcastPending: 'Broadcast — waiting for confirmation',
       broadcastPendingHint: 'The transaction is on its way. It is not confirmed on-chain yet.',
+      sendingTitle: 'Sending transaction…',
+      sendingHint: 'A broadcast transaction cannot be undone. Keep this page open.',
       sentAt: 'Sent at',
       feeHint: 'Enter an address and amount to estimate the fee.',
       estimating: 'Estimating fee…',

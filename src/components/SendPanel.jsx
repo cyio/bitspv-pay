@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, Check, Copy } from 'lucide-react';
+import { X, Check, Copy, Loader2 } from 'lucide-react';
 import { useDialog } from '../contexts/DialogContext';
 import QRScanner from './QRScanner';
 import { SimpleSelect, SimpleSelectItem } from '@/components/ui/SimpleSelect';
@@ -80,6 +80,9 @@ export default function SendPanel({
   const [maxApplied, setMaxApplied] = useState(false);
   const [receipt, setReceipt] = useState(null);
   const [isTxidCopied, setIsTxidCopied] = useState(false);
+  // 从确认转账到拿到结果（含广播）的本地发送态：不依赖父组件的 transferStatus，
+  // 避免广播成功后、回执渲染前出现"按钮已复位、界面却没有发送态"的空窗。
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const titleId = React.useId();
 
   useLockBodyScroll(true);
@@ -224,6 +227,7 @@ export default function SendPanel({
     });
     if (!confirmed) return;
 
+    setIsSubmitting(true);
     try {
       const result = await onTransferFunds(target, amountSatoshis);
       if (result?.success) {
@@ -244,6 +248,8 @@ export default function SendPanel({
       if (!error?.cancelled) {
         setFormError(error?.message || t('bsvPayment.transfer.errors.transferFailed'));
       }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -268,6 +274,9 @@ export default function SendPanel({
   };
 
   const isProcessing = transferStatus === 'processing' || transferStatus === 'preparing';
+  // 发送态覆盖两段：本地已确认但结果未回（isSubmitting），以及父组件报告的广播中状态。
+  const isSending = !receipt && (isSubmitting || isProcessing);
+  const sendingMessage = typeof transferMessage === 'string' ? transferMessage : '';
 
   return (
     <div
@@ -373,6 +382,23 @@ export default function SendPanel({
                 {t('bsvPayment.transfer.sendAnother')}
               </button>
             </div>
+          </div>
+        ) : isSending ? (
+          <div
+            className="flex flex-1 flex-col items-center justify-center px-5 py-10 text-center"
+            role="status"
+            aria-live="polite"
+          >
+            <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
+            <p className="mt-4 text-base font-semibold text-foreground">
+              {t('bsvPayment.transfer.sendingTitle')}
+            </p>
+            {sendingMessage && (
+              <p className="mt-1 text-xs text-muted-foreground">{sendingMessage}</p>
+            )}
+            <p className="mt-4 max-w-xs text-xs text-muted-foreground">
+              {t('bsvPayment.transfer.sendingHint')}
+            </p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="flex-1 px-5 py-5">

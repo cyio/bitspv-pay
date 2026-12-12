@@ -315,7 +315,9 @@ function WalletUI() {
       if (result.success) {
         // Max 是按上一组 UTXO 算出来的；不重置，收款后想再转更大金额会被旧上限拦住。
         setMaxTransferAmount(null);
-        await refreshAll();
+        // 余额刷新是后台增强，不能挡回执：getUTXOs 一次要 ~1s，期间按钮已复位、
+        // 界面却没有发送态，用户会以为发送卡住了（refreshAll 自己吞错，无需 await）。
+        refreshAll();
       }
       // SendPanel 的回执要读广播状态，原样透传。
       return result;
