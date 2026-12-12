@@ -98,7 +98,9 @@ export default function SendPanel({
     };
   }, []); // 只在挂载时执行一次
 
-  const isTargetValid = !target ? null : isValidAddress(target) || isValidPaymail(target);
+  const isTargetValid = !target
+    ? null
+    : isValidAddress(target) || isValidPaymail(target);
   const amountSatoshis = useMemo(() => {
     if (amount === '') return null;
     const value = Number(amount);
@@ -408,8 +410,9 @@ export default function SendPanel({
                 <QRScanner
                   onScanResult={result => {
                     if (result.data) {
-                      setTarget(result.data);
+                      setTarget(String(result.data).trim());
                       setFormError('');
+                      if (transferStatus) onClearTransferStatus();
                     } else if (result.error) {
                       setFormError(result.error);
                     }
@@ -434,7 +437,10 @@ export default function SendPanel({
               )}
               {isTargetValid === true && (
                 <p className="mt-1 text-xs text-[var(--seal-text)]">
-                  ✓ {isValidPaymail(target) ? t('bsvPayment.transfer.paymailDetected') : t('bsvPayment.transfer.addressDetected')}
+                  ✓{' '}
+                  {isValidPaymail(target)
+                    ? t('bsvPayment.transfer.paymailDetected')
+                    : t('bsvPayment.transfer.addressDetected')}
                 </p>
               )}
             </div>

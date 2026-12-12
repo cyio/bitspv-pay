@@ -422,8 +422,14 @@ const PinDialog = ({ pinState, onResolve, onReject }) => {
 
   return (
     <Portal>
+      {/*
+       * 显式 pointer-events-auto：Radix modal（Dialog / Sheet）会把 document.body
+       * 置为 pointer-events: none，Radix 自己的 Content 会内部补 auto，自定义浮层
+       * 不会——不补的话整层继承 none，真实点击全部穿透到下层弹层
+       * （交易记录 → 重新投递通知 → 本解锁框，elementFromPoint 实证）。
+       */}
       <div
-        className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/80 p-4 py-8"
+        className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/80 p-4 py-8 pointer-events-auto"
         onClick={handleOverlayClick}
       >
         <div

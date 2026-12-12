@@ -310,17 +310,15 @@ function WalletUI() {
 
   const handleTransferFunds = useCallback(
     async (target, amount) => {
-      try {
-        const result = await sendTransaction(target, amount);
-        console.log('Transfer result:', result);
-        if (result.success) {
-          // Max 是按上一组 UTXO 算出来的；不重置，收款后想再转更大金额会被旧上限拦住。
-          setMaxTransferAmount(null);
-          await refreshAll();
-        }
-      } catch (error) {
-        throw error;
+      const result = await sendTransaction(target, amount);
+      console.log('Transfer result:', result);
+      if (result.success) {
+        // Max 是按上一组 UTXO 算出来的；不重置，收款后想再转更大金额会被旧上限拦住。
+        setMaxTransferAmount(null);
+        await refreshAll();
       }
+      // SendPanel 的回执要读广播状态，原样透传。
+      return result;
     },
     [sendTransaction, refreshAll]
   );
@@ -580,7 +578,12 @@ function WalletUI() {
               <DialogHeader className="px-5 pb-3 pt-4 sm:p-0">
                 <DialogTitle>{t('transactionHistory.title')}</DialogTitle>
               </DialogHeader>
-              <TransactionHistory address={address} pubKey={pubKey} privacyMode={privacyMode} />
+              <TransactionHistory
+                address={address}
+                pubKey={pubKey}
+                privacyMode={privacyMode}
+              />
+
             </DialogContent>
           </Dialog>
 

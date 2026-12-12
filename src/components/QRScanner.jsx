@@ -263,7 +263,11 @@ const QRScanner = ({ onScanResult, children }) => {
       />
       {showFallback && (
         <Portal>
-          <div className="fixed inset-0 z-[60] bg-black flex flex-col items-center justify-center px-6">
+          {/*
+           * 显式 pointer-events-auto：本浮层可叠在 Radix 抽屉之上（AirGapFlow 跑在
+           * Radix Sheet 里），modal 会锁 body 的 pointer-events，不补则真实点击穿透。
+           */}
+          <div className="fixed inset-0 z-[60] bg-black flex flex-col items-center justify-center px-6 pointer-events-auto">
             <button
               onClick={stopScanning}
               aria-label={t('modal.closeButton')}
@@ -293,7 +297,8 @@ const QRScanner = ({ onScanResult, children }) => {
       )}
       {showPreview && (
         <Portal>
-          <div className="fixed inset-0 z-[60] bg-black">
+          {/* 同上：Radix modal 会锁 body 的 pointer-events，浮层必须显式恢复。 */}
+          <div className="fixed inset-0 z-[60] bg-black pointer-events-auto">
             <button
               onClick={stopScanning}
               aria-label={t('modal.closeButton')}

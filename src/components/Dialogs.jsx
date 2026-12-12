@@ -67,8 +67,12 @@ function CustomAlertDialog({ open, onOpenChange, title, message, children }) {
 
   return (
     <Portal>
+      {/*
+       * 显式 pointer-events-auto：Radix modal 会把 body 置 pointer-events: none，
+       * 自定义浮层不补就会整层继承 none，真实点击穿透到下层弹层。
+       */}
       <div
-        className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/80 p-4 py-8"
+        className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/80 p-4 py-8 pointer-events-auto"
         onClick={handleOverlayClick}
       >
         <div
