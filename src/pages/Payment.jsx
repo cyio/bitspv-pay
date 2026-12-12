@@ -20,6 +20,7 @@ import { copyText } from '../utils/clipboard';
 import { OFFLINE_RELEASE_URL } from '../utils/links';
 import { isValidAddress } from '../utils/bsv';
 import ReceiveModal from '../components/ReceiveModal.jsx';
+import WalletRechargeModal from '../components/WalletRechargeModal.jsx';
 import {
   getPrivacyMode,
   setPrivacyMode as persistPrivacyMode,
@@ -69,6 +70,7 @@ function WalletUI() {
   const [isCopied, setIsCopied] = useState(false);
   const [maxTransferAmount, setMaxTransferAmount] = useState(null);
   const [showReceiveModal, setShowReceiveModal] = useState(false);
+  const [showRechargeModal, setShowRechargeModal] = useState(false);
   const [initError, setInitError] = useState('');
   /**
    * 'loading'  正在读取本地状态（只在 createWallet 真的在跑时）
@@ -643,6 +645,19 @@ function WalletUI() {
             onClose={() => setShowReceiveModal(false)}
             address={address}
             qrcode={qrcode}
+            onRechargeFromWallet={() => {
+              // 两个 Radix 模态不能叠着开：先收收款弹窗再开充值。
+              setShowReceiveModal(false);
+              setShowRechargeModal(true);
+            }}
+          />
+
+          <WalletRechargeModal
+            open={showRechargeModal}
+            onClose={() => setShowRechargeModal(false)}
+            address={address}
+            rate={rate}
+            onRecharged={refreshAll}
           />
 
           <SettingsModal

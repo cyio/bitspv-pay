@@ -16,9 +16,11 @@ import { copyText } from '../utils/clipboard';
  * 收款是钱包的主操作之一，不该只藏在地址栏的 26px 小图标后面。
  * 这里给二维码一个足够大的白底画布，并把地址文本单独做成可复制项。
  */
-export default function ReceiveModal({ open, onClose, address, qrcode }) {
+export default function ReceiveModal({ open, onClose, address, qrcode, onRechargeFromWallet }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
+  // 离线单文件版解析不出 origin，也没有 localhost substrate，充值入口直接不出现。
+  const isOfflineBuild = import.meta.env.VITE_OFFLINE_BUILD === 'true';
 
   useEffect(() => {
     if (!open) setCopied(false);
@@ -76,6 +78,16 @@ export default function ReceiveModal({ open, onClose, address, qrcode }) {
             )}
           </Button>
         </DialogFooter>
+
+        {!isOfflineBuild && onRechargeFromWallet && (
+          <button
+            type="button"
+            onClick={onRechargeFromWallet}
+            className="w-full rounded-[var(--radius)] border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {t('bsvPayment.recharge.entry')}
+          </button>
+        )}
       </DialogContent>
     </Dialog>
   );

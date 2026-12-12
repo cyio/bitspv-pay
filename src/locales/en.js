@@ -336,6 +336,26 @@ export default {
       copyAddress: 'Copy address',
       copied: 'Copied',
     },
+    recharge: {
+      entry: 'Transfer from a BRC-100 wallet',
+      title: 'Transfer from a BRC-100 wallet',
+      description:
+        'Send BSV to this wallet address from your connected BRC-100 wallet (browser extension, desktop app or mobile wallet). Coin selection, signing and broadcast all happen inside your wallet.',
+      amountLabel: 'Amount to transfer',
+      action: 'Transfer from a BRC-100 wallet',
+      processing: 'Waiting for wallet approval…',
+      successTitle: 'Transfer submitted',
+      successHint:
+        'Your wallet broadcast the transaction. The balance refreshes on its own once it lands, usually within a minute.',
+      errors: {
+        ipOrigin: 'Wallets reject IP address origins. Open this page through a domain name instead.',
+        walletNotFound: 'No BRC-100 wallet detected. Install or open your wallet, then try again.',
+        rejected: 'You rejected this transfer in your wallet.',
+        unavailable: 'The wallet is unavailable right now. Check the connection and try again.',
+        funds: 'The wallet does not have enough funds for this transfer.',
+        generic: 'The wallet returned an unrecognized response. Please try again.',
+      },
+    },
     refreshBalanceButton: 'Refresh Balance',
     hideBalance: 'Hide balance',
     showBalance: 'Show balance',
