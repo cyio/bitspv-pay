@@ -48,6 +48,7 @@ Security is layered — no single mechanism is trusted on its own. See [docs/sec
 - **Strict CSP network isolation**: A Content Security Policy (`connect-src` / `img-src` / `script-src`) restricts all outbound traffic to a small allowlist, so even an injected script cannot exfiltrate data to an arbitrary domain.
 - **Runtime security self-check**: The built-in console exposes the *current* CSP outbound allowlist plus a SHA-256 **fingerprint** that changes whenever a domain is added or removed, and diffs it against an expected baseline shipped in the repo. Ordinary users get a one-glance “no risks / N items to review” summary; power users can copy the full report and pin the fingerprint across releases.
 - **Air-gapped signing & offline build**: Keep the key on an offline device and sign via QR code; the offline single-file build needs no network after download.
+- **Broadcast reliability**: success is decided locally (locally computed txid + on-chain existence check), with a second direct-to-nodes channel as fallback. An upstream ARC/SDK parsing regression can only cost the status label — never turn an on-chain payment into a reported failure. See [docs/security.md §广播可靠性](./docs/security.md#广播可靠性已上链的判决权归本地).
 
 ## Tech Stack
 

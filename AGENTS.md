@@ -7,7 +7,8 @@
 ```bash
 pnpm dev            # 本地
 pnpm lint           # oxlint（零配置，warning 不阻断）
-pnpm check          # lint + build（组合门禁）
+pnpm check          # lint + typecheck + test + build（组合门禁）
+pnpm test           # vitest（广播层 / UTXO 过滤 / BRC-100 错误路径）
 pnpm build          # 构建（本仓多为 JS，暂不做 typecheck）
 pnpm ship           # 预览发布，跑完发 Telegram 通知
 pnpm ship:prod      # 生产发布 → pay.bitspv.com
@@ -26,6 +27,24 @@ pnpm build:offline  # 单文件离线版
 4. **不要顺手把视觉迁到 `@bitspv/tokens`。** 本仓有一套完整的 shadcn 变量体系（`--background` / `--foreground` / `--primary` / `--accent` …，340 处 `var()`），换 token 等于重画主题，需要单独决策。状态见 workspace 的 `docs/shared-infra.md`。
 5. `build:offline` 出的是单文件离线版，改 CSP、资源路径、字体加载时要同时验它，否则线上正常、离线白屏。
 6. **改 `index.html` 里的内联 `<script>` 必须同步重算 CSP 的 `sha256-…`**（`script-src` 里那个哈希就是它的白名单）。改了内容不换哈希，浏览器会静默拦掉这个脚本，表现为「中文用户看到英文标题」。重算方法：对 `<script>` 标签内的原文做 SHA-256，再 base64（`node -e` 见下），构建产物里哈希应保持一致。
+
+## 广播层不变量（P0 防线）
+
+广播是唯一能直接烧掉用户资金的地方：**把"没成功"判错，用户就会重试并付第二次费**。已经踩过一次——`@bsv/sdk` 2.8.x 把 ARC 的 `"competingTxs": null` 判成非法响应，交易其实已经上链，钱包却报失败。
+
+分层实现只有一处：`src/utils/broadcast.js` 的 `broadcastWithGuard`，两个入口 `processRefund` / `broadcastSignedTx` 都必须走它，不要各写一套。不变量：
+
+1. txid 在本地算（`tx.id('hex')`），不读广播响应里的 txid；
+2. 主通道（SDK 默认 ARC）报错或超时 ≠ 交易没上链，先查链上存在性；
+3. 只有「查不到」才走兜底（WoC 直连）；兜底重播同一份 hex、同一个 txid，天然幂等；
+4. 兜底报 `already in the mempool` / `txn-already-known` = 已接受，不是失败；`txn-mempool-conflict` 才是真失败；
+5. 广播成功之后，记账、Paymail 通知、状态文案的任何失败都不能把结果改判成失败。
+
+改动这块必须让 `test/broadcast.test.js` 绿——它按失败路径逐条钉住了上面的不变量（成功、护栏命中、兜底、超时、迟到 reject、兜底也报错）。**升 `@bsv/sdk` 必须跑 `test/sdk-broadcast-contract.test.js`**：它用假 HTTP 客户端驱动 SDK 的 ARC broadcaster，锁住我们依赖的 `status` / `txid` / `message` 三个字段（`competingTxs: null` 那条就是当年的 P0）。这个文件红了，先看上游响应形状变了什么，不要放宽断言。
+
+`pnpm check` 已包含 `vitest run`，不要在发布流程里把它摘掉。
+
+架构与事故背景见 `docs/security.md` §广播可靠性。
 
 ## 已知
 
