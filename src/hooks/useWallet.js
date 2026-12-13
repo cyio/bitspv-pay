@@ -55,8 +55,28 @@ export function useWallet() {
       const addr = currentAddress || address;
       if (!addr) return;
       setIsBalanceLoading(true);
+      // balance 与 utxos 都只依赖地址、打同一个 provider，并行发：最坏等待从两者之和
+      // 变成较大者。错误隔离保持不变：UTXO 失败不影响余额刷新（allSettled 分别处理）。
+      // Callers (payment flow, air-gap sender) need the actual spendable outputs.
+      const [balanceOutcome, utxoOutcome] = await Promise.allSettled([
+        getBalance(addr),
+        getUTXOs(addr),
+      ]);
+
+      let currentUtxos = [];
+      if (utxoOutcome.status === 'fulfilled') {
+        currentUtxos = utxoOutcome.value;
+        setUtxos(currentUtxos);
+      } else {
+        const utxoError = utxoOutcome.reason;
+        const utxoErrorMsg = `refresh UTXOs: ${utxoError?.message || utxoError}`;
+        console.error(utxoErrorMsg, utxoError);
+        addLog(utxoErrorMsg, LOG_TYPES.ERROR);
+      }
+
       try {
-        const result = await getBalance(addr);
+        if (balanceOutcome.status === 'rejected') throw balanceOutcome.reason;
+        const result = balanceOutcome.value;
         setWalletBalanceState(result);
         // 抓到余额就把上一次的错误清掉，否则恢复网络后界面还停留在「读不到余额」。
         setBalanceError('');
@@ -64,27 +84,13 @@ export function useWallet() {
           `Balance refreshed: ${result.total / 100000000} BSV (confirmed: ${result.confirmed}, unconfirmed: ${result.unconfirmed})`,
           LOG_TYPES.SUCCESS
         );
-
-        // Fetch the UTXOs together with the balance. Callers (payment flow, air-gap
-        // sender) need the actual spendable outputs, and a freshly loaded wallet has
-        // none cached yet. A UTXO failure must not break the balance refresh itself.
-        let currentUtxos = [];
-        try {
-          currentUtxos = await getUTXOs(addr);
-          setUtxos(currentUtxos);
-        } catch (utxoError) {
-          const utxoErrorMsg = `refresh UTXOs: ${utxoError.message}`;
-          console.error(utxoErrorMsg, utxoError);
-          addLog(utxoErrorMsg, LOG_TYPES.ERROR);
-        }
-
         return { ...result, utxos: currentUtxos };
       } catch (error) {
-        const errorMsg = `refresh balance: ${error.message}`;
+        const errorMsg = `refresh balance: ${error?.message || error}`;
         console.error(errorMsg, error);
         addLog(errorMsg, LOG_TYPES.ERROR);
         // 静默回退成 0 会让人以为钱包空了。把失败状态交给 UI 显示。
-        setBalanceError(error.message || t('bsvPayment.balanceUnavailable'));
+        setBalanceError(error?.message || t('bsvPayment.balanceUnavailable'));
         return null;
       } finally {
         setIsBalanceLoading(false);

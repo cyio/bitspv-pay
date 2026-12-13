@@ -23,20 +23,82 @@ const WHATS_ON_CHAIN_ADDRESS_HISTORY_API =
 const WHATS_ON_CHAIN_EXCHANGE_RATE_API = `${WOC_API_BASE}/v1/bsv/main/exchangerate`;
 
 
+const EXCHANGE_RATE_CACHE_KEY = 'exchange_rate_cache_v1';
+const EXCHANGE_RATE_CACHE_TTL_MS = 5 * 60 * 1000; // 5 分钟后视为过期，后台重新拉取
+const EXCHANGE_RATE_TIMEOUT_MS = 6000;
+
 /**
- * Fetches the current BSV exchange rate from BananaBlocks.
- * @returns {Promise<Object>} The exchange rate data.
+ * 读取缓存的汇率。数据损坏或 localStorage 不可用时按「无缓存」处理。
+ * @returns {{ rate: number, ts: number } | null}
+ */
+function getCachedExchangeRate() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(EXCHANGE_RATE_CACHE_KEY) || 'null');
+    const rate = Number(cached?.rate);
+    if (!Number.isFinite(rate) || rate <= 0) return null;
+    return { rate, ts: Number(cached?.ts) || 0 };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {{ rate: number, ts: number } | null} [cached]
+ * @returns {boolean}
+ */
+function isExchangeRateCacheFresh(cached = getCachedExchangeRate()) {
+  return !!cached && Date.now() - cached.ts < EXCHANGE_RATE_CACHE_TTL_MS;
+}
+
+function cacheExchangeRate(rate) {
+  try {
+    localStorage.setItem(EXCHANGE_RATE_CACHE_KEY, JSON.stringify({ rate, ts: Date.now() }));
+  } catch {
+    // 隐私模式 / 配额满：缓存失败不影响本次返回值。
+  }
+}
+
+/**
+ * 从一个来源拉汇率，带超时；返回的数据保证 rate 是正数。
+ * @param {string} url
+ * @param {string} source - 仅用于错误信息
+ */
+async function fetchExchangeRate(url, source) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), EXCHANGE_RATE_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) {
+      throw new Error(
+        `Failed to fetch exchange rate from ${source}: ${response.status} ${response.statusText}`
+      );
+    }
+    const data = await response.json();
+    const rate = Number.parseFloat(data?.rate);
+    if (!Number.isFinite(rate) || rate <= 0) {
+      throw new Error(`Invalid exchange rate from ${source}: ${JSON.stringify(data)}`);
+    }
+    return { ...data, rate };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Fetches the current BSV exchange rate: BananaBlocks first, WhatsOnChain as
+ * fallback. Successful results are cached in localStorage.
+ * @returns {Promise<Object>} The exchange rate data (rate is a number).
  */
 async function getExchangeRate() {
   try {
-    const response = await fetch(`${BANANABLOCKS_API_BASE}/exchangerate`);
-    if (!response.ok) {
-      throw new Error(`Failed to fetch exchange rate: ${response.status} ${response.statusText}`);
-    }
-    return response.json();
-  } catch (error) {
-    console.error('Error fetching exchange rate:', error);
-    throw error;
+    const data = await fetchExchangeRate(`${BANANABLOCKS_API_BASE}/exchangerate`, 'bananablocks');
+    cacheExchangeRate(data.rate);
+    return data;
+  } catch (primaryError) {
+    console.warn('BananaBlocks exchange rate failed, falling back to WhatsOnChain:', primaryError);
+    const data = await fetchExchangeRate(WHATS_ON_CHAIN_EXCHANGE_RATE_API, 'whatsonchain');
+    cacheExchangeRate(data.rate);
+    return data;
   }
 }
 
@@ -1062,4 +1124,6 @@ export {
   fetchAddressTransactions,
   fetchTransactionDetailsBatch,
   getExchangeRate,
+  getCachedExchangeRate,
+  isExchangeRateCacheFresh,
 };
