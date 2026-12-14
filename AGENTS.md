@@ -27,6 +27,7 @@ pnpm build:offline  # 单文件离线版
 4. **不要顺手把视觉迁到 `@bitspv/tokens`。** 本仓有一套完整的 shadcn 变量体系（`--background` / `--foreground` / `--primary` / `--accent` …，340 处 `var()`），换 token 等于重画主题，需要单独决策。状态见 workspace 的 `docs/shared-infra.md`。
 5. `build:offline` 出的是单文件离线版，改 CSP、资源路径、字体加载时要同时验它，否则线上正常、离线白屏。
 6. **改 `index.html` 里的内联 `<script>` 必须同步重算 CSP 的 `sha256-…`**（`script-src` 里那个哈希就是它的白名单）。改了内容不换哈希，浏览器会静默拦掉这个脚本，表现为「中文用户看到英文标题」。重算方法：对 `<script>` 标签内的原文做 SHA-256，再 base64（`node -e` 见下），构建产物里哈希应保持一致。
+7. **对外语料英语优先。** README、代码注释、测试标题、commit message 用英语；`AGENTS.md` 与 `docs/` 这层面向开发 agent 与维护者，保持中文。
 
 ## 广播层不变量（P0 防线）
 
@@ -45,6 +46,18 @@ pnpm build:offline  # 单文件离线版
 `pnpm check` 已包含 `vitest run`，不要在发布流程里把它摘掉。
 
 架构与事故背景见 `docs/security.md` §广播可靠性。
+
+## 密钥生成与随机数：升级契约（防 RNG/nonce 退化）
+
+私钥和签名 nonce 是这个钱包唯一不可替换的资产：地址一旦生成就永久绑定用户资金，签名 nonce 一旦复用私钥即泄漏。`@bsv/sdk` 4.2.0 已审计验证：`fromRandom()` 熵源是 `crypto.getRandomValues`（CSPRNG，无弱回退，fail-closed），ECDSA nonce 走 RFC 6979 确定性推导（签名时不消耗运行时随机性）。
+
+**升 `@bsv/sdk` 必须同时跑两份契约测试**：`test/sdk-broadcast-contract.test.js`（广播响应形状）+ `test/sdk-crypto-contract.test.js`（密钥路径）。后者钉住：
+
+1. secp256k1 全链路黄金向量（x=1 + "bitspv-audit-rfc6979" 的 r/s，2026-12-14 经独立纯 Python RFC 6979 实现逐字节交叉验证）；
+2. 同 key 同消息签名逐字节一致、不同消息 r 必不同（无 nonce 复用）；
+3. `fromRandom()` 一次调用恰好一次 32 字节 `crypto.getRandomValues`（熵通道不被 polyfill 调包），结果全部 isValid、非零、互异。
+
+**这份文件红了 = 上游改了密码学行为**：先审上游 `primitives/{Random,DRBG,ECDSA,PrivateKey,Polynomial}` 的 diff，不要放宽断言。上游测试只在 git 仓库（npm 包不带测试，升级时不会自动跑），顺带核对三个上游文件未被放松：`DRBG.test.ts`（RFC 6979 A.2.5 KAT 段）、`ECDSA.test.ts`（TOB-22 消息长度硬化）、`Random.additional.test.ts`（fail-closed 分支）。`DRBG.vectors.ts` 的 NIST 向量段是装饰性的（从不比对 expected 字段），别被它安慰到。
 
 ## 已知
 
