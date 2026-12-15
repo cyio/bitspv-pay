@@ -25,7 +25,7 @@ pnpm build:offline  # 单文件离线版
 2. **env 只在 `.env.local`。** 模板是 `.env.example`（Vite 从不加载这个名字）。本仓曾跟踪过 `.env`，已退役并加进 `.gitignore`——不要重新提交 `.env`。
 3. **本仓是 PUBLIC 的。** 任何写进仓库的东西都假定公开。
 4. **不要顺手把视觉迁到 `@bitspv/tokens`。** 本仓有一套完整的 shadcn 变量体系（`--background` / `--foreground` / `--primary` / `--accent` …，340 处 `var()`），换 token 等于重画主题，需要单独决策。状态见 workspace 的 `docs/shared-infra.md`。
-5. `build:offline` 出的是单文件离线版，改 CSP、资源路径、字体加载时要同时验它，否则线上正常、离线白屏。
+5. `build:offline` 出的是单文件离线版，改 CSP、资源路径、字体加载时要同时验它，否则线上正常、离线白屏。**离线产物必须可复现**：`__BUILD_TIME__` 取 `SOURCE_DATE_EPOCH` 或 commit 时间，不要退回 `new Date()`，否则同一 commit 每次构建哈希都不同，用户手上的 SHA256 就失去意义（见 `RELEASE.md` §Reproducible Builds）。
 6. **改 `index.html` 里的内联 `<script>` 必须同步重算 CSP 的 `sha256-…`**（`script-src` 里那个哈希就是它的白名单）。改了内容不换哈希，浏览器会静默拦掉这个脚本，表现为「中文用户看到英文标题」。重算方法：对 `<script>` 标签内的原文做 SHA-256，再 base64（`node -e` 见下），构建产物里哈希应保持一致。
 7. **对外语料英语优先。** README、代码注释、测试标题、commit message 用英语；`AGENTS.md` 与 `docs/` 这层面向开发 agent 与维护者，保持中文。
 
